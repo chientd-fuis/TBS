@@ -243,6 +243,9 @@ export async function geminiGenerate(opts: {
       } catch (e) {
         await recordAiCall(key, model, 0); // quá giờ: Google có thể vẫn tính lượt
         errors.push((e as Error).message);
+        // model chậm là do phía model (không phải key) → đổi key vẫn chậm, hết giờ mà chưa thử model dự phòng.
+        // Còn model khác → bỏ model này trong lượt, chuyển thẳng sang model dự phòng.
+        if ((e as Error).message === `${label}: đọc quá lâu` && models.some((m) => m !== model && !deadModels.has(m))) deadModels.add(model);
         break; // quá lâu → thử model / key khác
       }
       {

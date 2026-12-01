@@ -189,7 +189,11 @@ export default async function ClosingsPage({ searchParams }: { searchParams: Pro
                             ) : (
                               <div className="font-bold text-warn">Chưa có DT máy – bấm &quot;Sửa số liệu&quot; để nhập</div>
                             )}
-                            <div className="text-ink/70">TM {vnd(c.revenue.tm)} · TK {vnd(c.revenue.tk)}</div>
+                            <div className="text-ink/70">
+                              TM {vnd(c.revenue.tm)}
+                              {!!c.cashFloat && <span className="text-xs"> (đã trừ két {vnd(c.cashFloat)})</span>} · TK {vnd(c.revenue.tk)}
+                            </div>
+                            {c.ketDeclined && <div className="text-xs font-semibold text-warn">NV xác nhận Tiền mặt không gồm tiền két</div>}
                             <div className="text-ink/70">Thu chi {vnd(c.revenue.cp)}{c.revenueInput?.cp && /[^\d.,\s]/.test(c.revenueInput.cp) ? ` (${c.revenueInput.cp})` : ""}</div>
                             <div className="text-ink/70">Grab {vnd(c.revenue.grab ?? 0)} · Shopee {vnd(c.revenue.shopee)}</div>
                             {c.staffTotal != null &&
@@ -226,7 +230,7 @@ export default async function ClosingsPage({ searchParams }: { searchParams: Pro
                             {REVENUE_KEYS.map((k) => (
                               <label key={k} className="flex items-center justify-between gap-2">
                                 <span>{REVENUE_LABEL[k]}</span>
-                                <Input name={k} defaultValue={c.revenueInput?.[k] || (c.revenue?.[k] != null ? vnd(c.revenue[k]) : "")} placeholder={k === "dt" ? "Nhập DT máy" : undefined} className="!w-40 !py-1 text-right" title="Gõ được phép cộng, VD 30k + 20k" />
+                                <Input name={k} defaultValue={k === "tm" && c.cashFloat ? vnd(c.revenue?.tm) : c.revenueInput?.[k] || (c.revenue?.[k] != null ? vnd(c.revenue[k]) : "")} placeholder={k === "dt" ? "Nhập DT máy" : undefined} className="!w-40 !py-1 text-right" title="Gõ được phép cộng, VD 30k + 20k" />
                               </label>
                             ))}
                           </ActionForm>

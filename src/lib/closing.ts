@@ -32,6 +32,10 @@ export type CaptionData = {
   revenue?: { dt?: number | null; tm?: number | null; tk?: number | null; cp?: number | null; grab?: number | null; shopee?: number | null } | null;
   revenueInput?: { cp?: string | null } | null;
   staffTotal?: number | null;
+  /** tiền két đã trừ khỏi Tiền mặt (NV tích "đã gồm két") */
+  cashFloat?: number | null;
+  /** dư ≈ tiền két nhưng NV xác nhận không gồm két */
+  ketDeclined?: boolean | null;
   /** số luỹ kế ca trước trong ngày (TM+TK+Grab+Shopee) → hiện "riêng ca này" */
   prevThu?: number | null;
   prevShift?: string | null;
@@ -39,24 +43,26 @@ export type CaptionData = {
 
 /** Nội dung tin nhắn Telegram của 1 lượt chốt ca (thuần – có unit test). */
 const money = (n?: number | null) => `${Math.round(n ?? 0).toLocaleString("vi-VN")}đ`;
-function revenueLines(r: CaptionData["revenue"], input?: CaptionData["revenueInput"], staffTotal?: number | null) {
+function revenueLines(r: CaptionData["revenue"], input?: CaptionData["revenueInput"], staffTotal?: number | null, cashFloat?: number | null, ketDeclined?: boolean | null) {
   if (!r || (r.dt == null && r.tm == null)) return [];
   const sum = (r.tm ?? 0) + (r.tk ?? 0) + (r.cp ?? 0) + (r.grab ?? 0) + (r.shopee ?? 0);
   const tcDetail = input?.cp && /[a-zA-ZÀ-ỹ+]/.test(input.cp) ? ` (${input.cp.trim()})` : "";
   const lines = [
     r.dt != null ? `💰 Doanh thu máy: ${money(r.dt)}` : `💰 Doanh thu máy: chưa có (admin bổ sung)`,
-    `   Tiền mặt ${money(r.tm)} · Tài khoản ${money(r.tk)}`,
+    `   Tiền mặt ${money(r.tm)}${cashFloat ? ` (đếm ${money((r.tm ?? 0) + cashFloat)} − két ${money(cashFloat)})` : ""} · Tài khoản ${money(r.tk)}`,
     `   Thu chi ${money(r.cp)}${tcDetail}`,
     `   Grab ${money(r.grab)} · Shopee ${money(r.shopee)}`,
   ];
   if (staffTotal != null) {
-    const d = staffTotal - sum;
+    // tờ chốt ca ghi theo số đếm (gồm cả tiền két) → khớp 1 trong 2 cách cộng đều là đúng
+    const d = cashFloat && staffTotal === sum + cashFloat ? 0 : staffTotal - sum;
     lines.push(d === 0 ? `🧮 Tổng NV ghi ${money(staffTotal)} – ✅ cộng đúng` : `🧮 Tổng NV ghi ${money(staffTotal)} – ⚠️ cộng SAI, đúng là ${money(sum)} (lệch ${d > 0 ? "+" : ""}${money(d)})`);
   }
   if (r.dt != null) {
     // Âm/Dương = thực thu − DT máy: âm = thiếu tiền, dương = thừa (chưa ra đơn?)
     const diff = sum - r.dt;
     lines.push(`${diff === 0 ? "✅" : "⚠️"} Âm/Dương: ${diff > 0 ? "+" : ""}${money(diff)}${diff < 0 ? " (ÂM – thiếu tiền)" : diff > 0 ? " (DƯƠNG – thừa tiền, chưa ra đơn?)" : ""}`);
+    if (ketDeclined) lines.push(`⚠️ Dư ≈ tiền két – NV xác nhận Tiền mặt KHÔNG gồm tiền két`);
   }
   return lines;
 }
@@ -80,7 +86,7 @@ export function formatCaption(d: CaptionData) {
       ? `🕐 Vào ca ${hhmm(d.checkInAt)}${d.checkOutAt ? ` · Ra ca ${hhmm(d.checkOutAt)}` : ""} · Chốt lúc ${hhmm(d.createdAt)} (${worked}h)`
       : `🕐 Chốt lúc ${hhmm(d.createdAt)} (chưa có lượt check-in)`,
     d.coworkers?.length ? `👥 Cùng ca: ${d.coworkers.join(", ")}` : "",
-    ...revenueLines(d.revenue, d.revenueInput, d.staffTotal),
+    ...revenueLines(d.revenue, d.revenueInput, d.staffTotal, d.cashFloat, d.ketDeclined),
     ...(d.revenue && d.prevThu != null
       ? [
           `📈 DT thật luỹ kế: ${money((d.revenue.tm ?? 0) + (d.revenue.tk ?? 0) + (d.revenue.grab ?? 0) + (d.revenue.shopee ?? 0) + (d.revenue.cp ?? 0))} · riêng ca này: ${money(
@@ -123,6 +129,8 @@ export async function buildCaption(closingId: string) {
     revenue: c.revenue,
     revenueInput: c.revenueInput,
     staffTotal: c.staffTotal,
+    cashFloat: c.cashFloat,
+    ketDeclined: c.ketDeclined,
     prevThu: prev ? (prev.revenue?.tm ?? 0) + (prev.revenue?.tk ?? 0) + (prev.revenue?.grab ?? 0) + (prev.revenue?.shopee ?? 0) + (prev.revenue?.cp ?? 0) : null,
     prevShift: prev?.shiftName ?? null,
     edited: (c.editCount ?? 0) > 0,

@@ -627,6 +627,10 @@ const ShiftClosingSchema = new Schema(
     revenueInput: { dt: String, tm: String, tk: String, cp: String, grab: String, shopee: String },
     // số TỔNG nhân viên tự cộng ghi trên tờ chốt ca (để kiểm tra cộng đúng chưa = TM+TK+Thu chi+Grab+Shopee)
     staffTotal: Number,
+    // NV tích "Tiền mặt đã gồm tiền két" → số đã trừ khỏi revenue.tm (revenueInput.tm vẫn là số đếm gốc)
+    cashFloat: Number,
+    // dư ≈ tiền két mà NV xác nhận Tiền mặt KHÔNG gồm két (đã được cảnh báo)
+    ketDeclined: Boolean,
     ocr: {
       status: { type: String, enum: ["NONE", "OK", "FAILED"], default: "NONE" },
       values: { dt: Number, tm: Number, tk: Number, cp: Number, grab: Number, shopee: Number }, // bot đọc được (để so với số nhân viên sửa)

@@ -16,3 +16,10 @@ export function minutesVi(m: number | null | undefined) {
 export function cn(...c: (string | false | null | undefined)[]) {
   return c.filter(Boolean).join(" ");
 }
+
+/** Giờ → "2h20" · −0.33 → "−0h20" (sign: thêm "+" khi dương). Dùng được cả server lẫn client. */
+export const hmVi = (h: number, sign = false) => {
+  const neg = h < -1e-9;
+  const t = Math.round(Math.abs(h) * 60);
+  return `${neg ? "−" : sign && t > 0 ? "+" : ""}${Math.floor(t / 60)}h${String(t % 60).padStart(2, "0")}`;
+};

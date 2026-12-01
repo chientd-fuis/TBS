@@ -83,7 +83,12 @@ async function editClosingRevenue__(_: FormState, fd: FormData): Promise<FormSta
       revenue[k] = k === "dt" && !raw ? null : r.value; // DT máy để trống = chưa có
       revenueInput[k] = raw;
     }
-    c.set({ revenue, revenueInput, revenueEditedBy: adminActor(admin).name, revenueEditedByOwner: admin.kind === "OWNER" });
+    // NV đã tích "gồm tiền két": form admin hiện TM đã trừ két. Admin không đổi TM → giữ số đếm gốc + mức trừ két;
+    // admin nhập TM khác → số admin nhập là số cuối cùng, bỏ trừ két.
+    const ket = c.cashFloat || 0;
+    const ketKept = !!ket && revenue.tm === (before?.tm ?? null);
+    if (ketKept) revenueInput.tm = c.revenueInput?.tm || String((revenue.tm ?? 0) + ket);
+    c.set({ revenue, revenueInput, revenueEditedBy: adminActor(admin).name, revenueEditedByOwner: admin.kind === "OWNER", ...(ket && !ketKept ? { cashFloat: 0 } : {}) });
     await c.save();
     await audit(adminActor(admin), "closing.revenue.edit", { type: "ShiftClosing", id }, before, revenue);
     const { wasSynced, changed } = await recomputeDay(c.storeId, c.workDate);

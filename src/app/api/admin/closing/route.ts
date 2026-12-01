@@ -92,6 +92,8 @@ export async function POST(req: Request) {
           revenue: b.revenue,
           revenueInput: b.revenueInput,
           staffTotal: b.staffTotal ?? (prev ? (prev.staffTotal ?? null) : null),
+          // admin nhập Tiền mặt → là số cuối cùng (bỏ trừ két của NV); để trống TM → giữ nguyên cả số lẫn mức trừ két cũ
+          ...(filled("tm") ? { cashFloat: 0, ketDeclined: false } : {}),
           ocr: b.ocr ?? (prev?.ocr || { status: "NONE" }),
           isDayEnd,
           telegram: { status: b.sendTelegram ? "PENDING" : "DISABLED", attempts: 0, ...(b.sendTelegram ? {} : { error: "Admin nhập bù – không gửi Telegram" }) },

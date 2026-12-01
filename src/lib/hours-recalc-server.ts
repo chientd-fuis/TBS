@@ -1,6 +1,6 @@
 import { Types } from "mongoose";
 import { connectDB } from "./db";
-import { Attendance, HoursRecalc, User } from "./models";
+import { Attendance, HoursRecalc, Payroll, User } from "./models";
 import { getSettings } from "./settings";
 import { isMonthLocked, payStoreOf } from "./attendance";
 import { loadHolidays } from "./holiday";
@@ -215,6 +215,43 @@ async function recalcMonthAll(month: string, conf: RecalcConfig) {
     if (r.changed) n++;
   }
   return n;
+}
+
+/**
+ * Cài đặt → "Tính lại ngay" cho 1 tháng: mọi nhân viên có chấm công trong tháng.
+ * Bỏ qua người đã trả lương (khoá) và người admin đã bấm Huỷ trong tháng đó.
+ */
+export async function recalcMonthNow(month: string, by: string) {
+  await connectDB();
+  const conf = await recalcConfig();
+  const users = await Attendance.distinct("userId", { month, status: "COMPLETED" });
+  const out = { users: users.length, changed: 0, added: 0, locked: 0, cancelled: 0 };
+  for (const u of users) {
+    const r = await applyUserMonth(u as Types.ObjectId, month, { conf, by });
+    if (r.status === "locked") out.locked++;
+    else if (r.status === "cancelled") out.cancelled++;
+    else if (r.changed) {
+      out.changed++;
+      out.added += r.plan?.picks.reduce((s, p) => s + p.add, 0) ?? 0;
+    }
+  }
+  return out;
+}
+
+export type RecalcMonthOption = { month: string; current: boolean; paid: "none" | "some" | "all" };
+
+/** Tháng chọn được để "Tính lại ngay": tháng hiện tại + 2 tháng trước; kèm tình trạng trả lương (cơ sở có chấm công trong tháng). */
+export async function recalcMonthOptions(now = new Date()): Promise<RecalcMonthOption[]> {
+  await connectDB();
+  const cur = localMonth(now, TZ);
+  const months = [cur, prevMonth(cur), prevMonth(prevMonth(cur))];
+  const out: RecalcMonthOption[] = [];
+  for (const month of months) {
+    const stores = (await Attendance.distinct("storeId", { month, status: "COMPLETED" })).map(String);
+    const paid = stores.length ? await Payroll.countDocuments({ month, status: "PAID", storeId: { $in: stores } }) : 0;
+    out.push({ month, current: month === cur, paid: !stores.length || !paid ? "none" : paid >= stores.length ? "all" : "some" });
+  }
+  return out;
 }
 
 const TZ = "Asia/Ho_Chi_Minh";

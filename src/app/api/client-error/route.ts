@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { logError } from "@/lib/error-log";
+import { ignoreClientError } from "@/lib/client-error-filter";
 
 /** Lỗi trình duyệt gửi về (components/ErrorReporter.tsx) → Log lỗi hệ thống. Giới hạn 30 lỗi / 10 phút / IP để không bị spam. */
 const hits = new Map<string, number[]>();
@@ -15,6 +16,8 @@ export async function POST(req: Request) {
   const b = (await req.json().catch(() => null)) as { message?: unknown; stack?: unknown; path?: unknown } | null;
   const message = typeof b?.message === "string" ? b.message.slice(0, 500) : "";
   if (!message) return new NextResponse(null, { status: 204 });
+  // lỗi do trình duyệt trong app (Zalo…) / mất mạng – không phải lỗi app (máy còn bản JS cũ vẫn gửi lên)
+  if (ignoreClientError(message, typeof b?.stack === "string" ? b.stack : null)) return new NextResponse(null, { status: 204 });
   const path = typeof b?.path === "string" ? b.path.slice(0, 300) : undefined;
   logError({
     level: "error",

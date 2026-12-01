@@ -30,7 +30,7 @@ export default async function ClosingPage() {
   const today = ctx?.today ?? "";
   const dateOf = (k: ClosingShiftKey) => (today ? closingWorkDate(k, today, hour, addDays) : "");
   // ca đã chốt rồi (cùng ngày + ca) → mở lại để SỬA, không tạo bản ghi mới
-  const existing: Partial<Record<ClosingShiftKey, { input: Record<string, string>; note: string; at: string; by: string; total?: string }>> = {};
+  const existing: Partial<Record<ClosingShiftKey, { input: Record<string, string>; note: string; at: string; by: string; total?: string; ket?: boolean }>> = {};
   if (ctx)
     for (const c of CLOSING_SHIFTS) {
       const doc = await ShiftClosing.findOne({ storeId: ctx.store._id, workDate: dateOf(c.key), shiftName: c.name }).lean();
@@ -42,6 +42,7 @@ export default async function ClosingPage() {
         input,
         note: doc.note ?? "",
         total: doc.staffTotal != null ? String(doc.staffTotal) : "",
+        ket: !!doc.cashFloat,
         at: localTime(new Date(doc.lastEditedAt ?? doc.createdAt ?? Date.now()), tz).slice(0, 5),
         by: doc.employeeName ?? "",
       };

@@ -218,6 +218,11 @@ export function parseOcrDate(s: string, refDate?: string): string | null {
  *  - ÂM (< 0, DT máy cao hơn tiền thực nhận) = THIẾU tiền: ra đơn thừa chưa huỷ, thu thiếu, mất / lấy tiền mặt, thối sai… → NV phải tìm nguyên nhân.
  *  - DƯƠNG (> 0, DT máy thấp hơn) = THỪA tiền: chủ yếu bán chưa ra đơn (nghiêm trọng); hoặc cọc bánh sinh nhật, khách trả nợ hôm trước…
  */
+/** Tiền két (tiền lẻ để lại cho ca sau): NV tích "Tiền mặt đã gồm tiền két" → Tiền mặt chốt ca = số đếm − số này. */
+export const CASH_FLOAT = 2_000_000;
+/** Âm/Dương DƯƠNG từ mức này (tiền thật dư so với DT máy) mà chưa tích két → cảnh báo NV có thể đã đếm cả tiền két. */
+export const CASH_FLOAT_WARN = 1_900_000;
+
 export function revenueDiff(r: Partial<Revenue>) {
   const n = (k: RevenueKey) => Number(r[k] ?? 0) || 0;
   return n("tm") + n("tk") + n("cp") + n("grab") + n("shopee") - n("dt");

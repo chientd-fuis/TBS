@@ -2,6 +2,8 @@ import { ActionForm } from "@/components/ActionForm";
 import { Card, Field, Select } from "@/components/ui";
 import { RECALC_MAX_SHORT, RECALC_MODES, RECALC_THRESHOLDS, type RecalcMode } from "@/lib/hours-recalc";
 import { saveHoursRecalc } from "../../actions/hours-recalc";
+import type { RecalcMonthOption } from "@/lib/hours-recalc-server";
+import RecalcNowForm from "./RecalcNowForm";
 
 const hv = (n: number) => String(n).replace(".", ",");
 
@@ -12,12 +14,17 @@ export default function HoursRecalcCard({
   maxShort,
   isOwner,
   last,
+  months,
+  canRun,
 }: {
   mode: RecalcMode;
   threshold: number;
   maxShort: number;
   isOwner: boolean;
   last?: string;
+  months: RecalcMonthOption[];
+  /** quyền sửa chấm công → được bấm Tính lại ngay */
+  canRun: boolean;
 }) {
   return (
     <div id="tinh-lai-gio-cong" className="scroll-mt-20">
@@ -63,6 +70,7 @@ export default function HoursRecalcCard({
             </p>
           </fieldset>
         </ActionForm>
+        <RecalcNowForm months={months} disabled={!canRun} />
         {last && <p className="mt-2 text-xs text-ink/60">Lần tính gần nhất: {last}</p>}
       </Card>
     </div>

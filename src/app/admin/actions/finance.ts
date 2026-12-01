@@ -301,6 +301,7 @@ async function recountDayCash__(_: FormState, fd: FormData): Promise<FormState> 
     const actor = adminActor(admin);
     last.set("revenue.tm", r.newTm);
     last.set("revenueInput.tm", r.newTm.toLocaleString("vi-VN"));
+    last.set("cashFloat", 0); // đếm lại = số tiền mặt cuối cùng (không còn trừ két)
     if (r.diff) last.set("cashMismatch", { diff: r.diff, original: r.original, at: new Date(), by: actor.name });
     else last.set("cashMismatch", undefined);
     await last.save();

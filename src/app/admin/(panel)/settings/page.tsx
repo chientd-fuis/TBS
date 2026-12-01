@@ -16,6 +16,7 @@ import { autoPenaltySummary } from "@/lib/auto-penalty";
 import CleanupCard from "./CleanupCard";
 import HoursRecalcCard from "./HoursRecalcCard";
 import { recalcModeOf } from "@/lib/hours-recalc";
+import { recalcMonthOptions } from "@/lib/hours-recalc-server";
 import { lastAutoCleanup, latestCutoff, safeCutoff } from "@/lib/cleanup";
 
 export const dynamic = "force-dynamic";
@@ -290,6 +291,8 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           maxShort={s.hoursRecalcMaxShort ?? 23}
           isOwner={isOwner}
           last={lastRecalcText}
+          months={await recalcMonthOptions()}
+          canRun={can(admin, "attendance.edit")}
         />
 
         <Card title="Cấu hình chấm công">

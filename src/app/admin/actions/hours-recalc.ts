@@ -7,7 +7,8 @@ import { assertAdmin, assertPerm } from "@/lib/guards";
 import { adminActor } from "@/lib/admin-session";
 import { audit } from "@/lib/audit";
 import { track } from "@/lib/error-log";
-import { applyUserMonth, cancelUserMonth, recalcConfig } from "@/lib/hours-recalc-server";
+import { applyUserMonth, cancelUserMonth, recalcConfig, recalcMonthNow } from "@/lib/hours-recalc-server";
+import { localMonth } from "@/lib/time";
 import { RECALC_MAX_SHORT, RECALC_MODES, RECALC_THRESHOLDS, type RecalcMode } from "@/lib/hours-recalc";
 import { dec, errMsg, num, str, type FormState } from "./types";
 
@@ -81,6 +82,28 @@ async function saveHoursRecalc__(_: FormState, fd: FormData): Promise<FormState>
   }
 }
 
+export type RecalcNowResult = { ok?: boolean; error?: string; users?: number; changed?: number; added?: number; locked?: number; cancelled?: number };
+
+/** Cài đặt → Tính lại ngay cả tháng (tháng hiện tại / tháng chưa trả lương) cho mọi nhân viên. */
+async function recalcHoursNow__(month: string): Promise<RecalcNowResult> {
+  try {
+    const admin = await assertPerm("attendance.edit");
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month ?? "")) return { error: "Tháng không hợp lệ" };
+    if (month > localMonth(new Date(), "Asia/Ho_Chi_Minh")) return { error: "Không tính lại tháng tương lai" };
+    await connectDB();
+    const actor = adminActor(admin);
+    const r = await recalcMonthNow(month, actor.name);
+    await audit(actor, "attendance.hoursRecalc", { type: "Settings" }, null, { month, all: true, ...r });
+    revalidatePath("/admin/attendance");
+    revalidatePath("/admin/payroll");
+    revalidatePath("/admin/settings");
+    return { ok: true, ...r };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
 /* ---- Log lỗi hệ thống (lib/error-log.ts): mọi lỗi của các thao tác trong file này ---- */
 export async function recalcHours(...a: Parameters<typeof recalcHours__>) { return track("Admin › Tính lại giờ công", "recalcHours", () => recalcHours__(...a)); }
+export async function recalcHoursNow(...a: Parameters<typeof recalcHoursNow__>) { return track("Admin › Tính lại giờ công", "recalcHoursNow", () => recalcHoursNow__(...a)); }
 export async function saveHoursRecalc(...a: Parameters<typeof saveHoursRecalc__>) { return track("Admin › Tính lại giờ công", "saveHoursRecalc", () => saveHoursRecalc__(...a)); }

@@ -9,7 +9,7 @@ import { distanceMeters } from "@/lib/calc";
 import { deliverClosing } from "@/lib/closing";
 import { resolveClosingContext } from "@/lib/closing-context";
 import { afterClosing } from "@/lib/day-revenue";
-import { CLOSING_SHIFTS, closingWorkDate, defaultClosingShift } from "@/lib/revenue";
+import { CASH_FLOAT, CLOSING_SHIFTS, closingWorkDate, defaultClosingShift } from "@/lib/revenue";
 import { addDays, localTime } from "@/lib/time";
 import { dataUrlToBuffer, HttpError, jsonError } from "@/lib/api";
 
@@ -33,6 +33,10 @@ const Body = z.object({
     shopee: Money,
   }),
   staffTotal: Money.nullable().optional(), // tổng NV tự cộng trên tờ chốt ca
+  // tiền két đã trừ khỏi Tiền mặt (NV tích "đã gồm tiền két") – 0 / CASH_FLOAT
+  cashFloat: z.number().int().min(0).max(100_000_000).optional(),
+  // được cảnh báo dư ≈ tiền két nhưng NV xác nhận không gồm két
+  ketDeclined: z.boolean().optional(),
   revenueInput: z
     .object({ dt: Raw, tm: Raw, tk: Raw, cp: Raw, grab: Raw, shopee: Raw })
     .partial()
@@ -57,6 +61,7 @@ export async function POST(req: Request) {
     const ri = parsed.data.revenueInput;
     if (ri && (["tm", "tk"] as const).some((k) => !ri[k]?.trim())) throw new HttpError(400, "Nhập đủ Tiền mặt, Tài khoản");
     if (!ri?.dt?.trim()) parsed.data.revenue.dt = null;
+    if (parsed.data.cashFloat && parsed.data.cashFloat !== CASH_FLOAT) throw new HttpError(400, "Tiền két không hợp lệ – tải lại trang");
     const b = parsed.data;
 
     const dev = await checkDeviceForAttendance(user._id);
@@ -114,6 +119,8 @@ export async function POST(req: Request) {
           revenue: b.revenue,
           revenueInput: b.revenueInput,
           staffTotal: b.staffTotal ?? null,
+          cashFloat: b.cashFloat || 0,
+          ketDeclined: !b.cashFloat && !!b.ketDeclined,
           ocr: b.ocr ?? { status: "NONE" },
           isDayEnd,
           telegram: { status: "PENDING", attempts: 0 },

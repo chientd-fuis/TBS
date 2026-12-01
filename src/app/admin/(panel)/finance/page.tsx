@@ -3,7 +3,7 @@ import { requireAdmin } from "@/lib/guards";
 import { can } from "@/lib/permissions";
 import { loadPnl, loadStores } from "@/lib/finance-data";
 import { addDays, localDate, localMonth, monthRange, prevMonth } from "@/lib/time";
-import PeriodPicker, { spanDays } from "./PeriodPicker";
+import PeriodPicker, { periodNav, spanDays } from "./PeriodPicker";
 import PnlView from "./PnlView";
 import { Card, Empty } from "@/components/ui";
 
@@ -32,7 +32,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const alloc = sp.alloc === "1";
   const today = localDate(new Date());
 
-  // Khoảng ngày tuỳ chọn (?from=&to=, VD 15/11 → 14/12) – không có thì xem theo tháng
+  // Khoảng ngày tuỳ chọn (?from=&to=, mặc định kỳ 11/11 → 10/12) – không có thì xem theo tháng
   if (YMD.test(sp.from ?? "") && YMD.test(sp.to ?? "")) {
     const [from, end] = sp.from! <= sp.to! ? [sp.from!, sp.to!] : [sp.to!, sp.from!];
     const month = from.slice(0, 7);
@@ -52,10 +52,13 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         </Card>
       );
     const to = end > today ? today : end; // phần chưa tới thì chưa tính
-    // kỳ trước: liền trước, cùng số ngày đã tính (VD 15/11–20/11 so với 09/11–14/11)
+    // kỳ trước, cùng số ngày đã tính:
+    //  - đúng 1 kỳ 11 → 10: từ đầu kỳ trước (VD 11/11–01/12 so với 11/10–01/11)
+    //  - khoảng khác: liền trước (VD 15/11–20/11 so với 09/11–14/11)
     const n = spanDays(from, to);
-    const prevTo = addDays(from, -1);
-    const prevFirst = addDays(from, -n);
+    const kyPrev = periodNav(from, end)?.prev;
+    const prevFirst = kyPrev ? kyPrev.from : addDays(from, -n);
+    const prevTo = kyPrev ? (addDays(prevFirst, n - 1) < kyPrev.to ? addDays(prevFirst, n - 1) : kyPrev.to) : addDays(from, -1);
     const stores = await loadStores({ from: prevFirst, to });
     const [{ pnl, dates }, prev] = await Promise.all([loadPnl(from, to, stores), loadPnl(prevFirst, prevTo, stores)]);
     return (

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Alert, Badge, Button } from "@/components/ui";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { hmVi } from "@/lib/format";
 import { recalcHours, type RecalcActionResult } from "../../actions/hours-recalc";
 
 /* Bảng chấm công → Tính lại giờ công (dưới bảng Tổng hợp tháng): tích từng người / tất cả, Tính lại / Huỷ, xem trước ca được cộng. */
@@ -45,12 +46,6 @@ export type RecalcRowData = {
 };
 
 const hv = (n: number) => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(n);
-/** 2.333 → "2h20" · −0.33 → "−0h20" */
-export const hmVi = (h: number, sign = false) => {
-  const neg = h < -1e-9;
-  const t = Math.round(Math.abs(h) * 60);
-  return `${neg ? "−" : sign && t > 0 ? "+" : ""}${Math.floor(t / 60)}h${String(t % 60).padStart(2, "0")}`;
-};
 
 type Status = { tone: "green" | "orange" | "gray" | "red"; text: string; act: boolean; canCancel: boolean; need: boolean };
 function statusOf(r: RecalcRowData, threshold: number, locked: boolean): Status {

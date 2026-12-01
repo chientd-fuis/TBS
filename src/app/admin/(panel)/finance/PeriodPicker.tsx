@@ -7,8 +7,11 @@ import { cn } from "@/lib/format";
 /** Số ngày từ a tới b (gồm 2 đầu). */
 export const spanDays = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 86_400_000) + 1;
 
-/** Kỳ "giữa tháng": ngày `day` tháng này → ngày (day−1) tháng sau, chứa `today`. */
-export function midMonthPeriod(today: string, day = 15) {
+/** Ngày bắt đầu kỳ lãi lỗ: ngày 11 tháng này → ngày 10 tháng sau. */
+export const PERIOD_DAY = 11;
+
+/** Kỳ lãi lỗ: ngày `day` tháng này → ngày (day−1) tháng sau, chứa `today` (mặc định 11 → 10). */
+export function midMonthPeriod(today: string, day = PERIOD_DAY) {
   const dd = String(day).padStart(2, "0");
   const m = Number(today.slice(8)) >= day ? today.slice(0, 7) : prevMonth(today.slice(0, 7));
   const from = `${m}-${dd}`;
@@ -17,8 +20,15 @@ export function midMonthPeriod(today: string, day = 15) {
   return { from, to };
 }
 
+/** from–to đúng 1 kỳ 11 → 10 (VD 11/11 – 10/12) → trả kỳ trước / sau; không phải kỳ → null. */
+export function periodNav(from: string, to: string) {
+  const p = midMonthPeriod(from);
+  if (p.from !== from || p.to !== to) return null;
+  return { prev: midMonthPeriod(addDays(from, -1)), next: midMonthPeriod(addDays(to, 1)) };
+}
+
 /**
- * Chọn kỳ xem Lãi lỗ: theo tháng (mặc định) hoặc khoảng ngày tuỳ chọn (VD 15/11 → 14/12).
+ * Chọn kỳ xem Lãi lỗ: theo tháng (mặc định) hoặc khoảng ngày – mặc định kỳ 11 tháng trước → 10 tháng này.
  * Khoảng tuỳ chọn có nút ‹ › lùi / tiến đúng bằng độ dài khoảng.
  */
 export default function PeriodPicker({
@@ -37,10 +47,14 @@ export default function PeriodPicker({
   const today = localDate(new Date());
   const q = (p: Record<string, string>) => `/admin/finance?${new URLSearchParams({ ...p, ...(alloc ? { alloc: "1" } : {}) }).toString()}`;
   const n = spanDays(from, to);
+  // đang xem đúng 1 kỳ 11 → 10: ‹ › nhảy đúng kỳ trước / sau (không lùi theo số ngày – tháng dài ngắn khác nhau)
+  const nav = periodNav(from, to);
+  const back = nav?.prev ?? { from: addDays(from, -n), to: addDays(to, -n) };
+  const fwd = nav?.next ?? { from: addDays(from, n), to: addDays(to, n) };
   const mid = midMonthPeriod(today);
   const prevMid = midMonthPeriod(addDays(mid.from, -1));
   const presets = [
-    { label: `Kỳ giữa tháng ${viDate(mid.from).slice(0, 5)} – ${viDate(mid.to).slice(0, 5)}`, ...mid },
+    { label: `Kỳ này ${viDate(mid.from).slice(0, 5)} – ${viDate(mid.to).slice(0, 5)}`, ...mid },
     { label: `Kỳ trước ${viDate(prevMid.from).slice(0, 5)} – ${viDate(prevMid.to).slice(0, 5)}`, ...prevMid },
     { label: "7 ngày qua", from: addDays(today, -6), to: today },
     { label: "30 ngày qua", from: addDays(today, -29), to: today },
@@ -58,13 +72,13 @@ export default function PeriodPicker({
           <MonthPicker month={month} base="/admin/finance" params={{ alloc: alloc ? "1" : undefined }} />
         ) : (
           <div className="inline-flex items-center gap-1 rounded-xl bg-card p-1 ring-1 ring-line">
-            <Link href={q({ from: addDays(from, -n), to: addDays(to, -n) })} className="rounded-lg p-1.5 hover:bg-primary-light" aria-label="Kỳ trước">
+            <Link href={q(back)} className="rounded-lg p-1.5 hover:bg-primary-light" aria-label="Kỳ trước">
               <ChevronLeft size={18} />
             </Link>
             <span className="px-1 text-center text-sm font-semibold">
               {viDate(from)} – {viDate(to)} <span className="font-normal text-ink/50">({n} ngày)</span>
             </span>
-            <Link href={q({ from: addDays(from, n), to: addDays(to, n) })} className="rounded-lg p-1.5 hover:bg-primary-light" aria-label="Kỳ sau">
+            <Link href={q(fwd)} className="rounded-lg p-1.5 hover:bg-primary-light" aria-label="Kỳ sau">
               <ChevronRight size={18} />
             </Link>
           </div>

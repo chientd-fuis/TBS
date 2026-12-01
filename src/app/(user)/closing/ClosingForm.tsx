@@ -7,7 +7,8 @@ import { Alert, Button, Card, Field, Textarea } from "@/components/ui";
 import ExprMoneyInput from "@/components/ExprMoneyInput";
 import { DeviceNotice } from "@/components/user/DeviceNotice";
 import { useDevice } from "@/components/user/useDevice";
-import { CLOSING_SHIFTS, closingSum, evalMoneyExpr, REVENUE_KEYS, REVENUE_LABEL, revenueDiff, diffTone, type ClosingShiftKey, type Revenue, type RevenueKey } from "@/lib/revenue";
+import { CASH_FLOAT, CASH_FLOAT_WARN, CLOSING_SHIFTS, closingSum, evalMoneyExpr, REVENUE_KEYS, REVENUE_LABEL, revenueDiff, diffTone, type ClosingShiftKey, type Revenue, type RevenueKey } from "@/lib/revenue";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { viDate } from "@/lib/time";
 
 type Raw = Record<RevenueKey, string>;
@@ -33,7 +34,7 @@ export default function ClosingForm({
   employee?: string;
   storeName?: string;
   /** ca đã chốt rồi → nạp lại số để sửa (1 ca chỉ 1 bản ghi) */
-  existing: Partial<Record<ClosingShiftKey, { input: Record<string, string>; note: string; at: string; by: string; total?: string }>>;
+  existing: Partial<Record<ClosingShiftKey, { input: Record<string, string>; note: string; at: string; by: string; total?: string; ket?: boolean }>>;
   /** đã cấu hình Gemini đọc ảnh */
   ocrEnabled: boolean;
 }) {
@@ -46,12 +47,19 @@ export default function ClosingForm({
   // số TỔNG nhân viên tự cộng ghi trên tờ chốt ca → app kiểm tra cộng đúng chưa
   const [total, setTotal] = useState(existing[defaultShift]?.total ?? "");
   const [scaled, setScaled] = useState(false);
+  // Tiền mặt đếm được đã GỒM tiền két (2tr để lại ca sau) → app tự trừ khi chốt. Mặc định không tích.
+  const [ket, setKet] = useState(!!existing[defaultShift]?.ket);
+  // đã được cảnh báo dư ≈ tiền két, NV bấm "Không, số đúng"
+  const [ketNo, setKetNo] = useState(false);
+  const [askKet, setAskKet] = useState(false);
   const done = existing[shiftKey];
   const pickShift = (k: ClosingShiftKey) => {
     setShiftKey(k);
     setRaw(load(k));
     setNote(existing[k]?.note ?? "");
     setTotal(existing[k]?.total ?? "");
+    setKet(!!existing[k]?.ket);
+    setKetNo(false);
   };
   const [busy, setBusy] = useState(false);
   const [shooting, setShooting] = useState(false); // đang mở camera chụp ảnh chốt ca
@@ -66,7 +74,11 @@ export default function ClosingForm({
   >(null);
 
   const evals = Object.fromEntries(REVENUE_KEYS.map((k) => [k, evalMoneyExpr(raw[k])])) as Record<RevenueKey, ReturnType<typeof evalMoneyExpr>>;
-  const revenue = Object.fromEntries(REVENUE_KEYS.map((k) => [k, evals[k].value])) as Revenue;
+  const counted0 = Object.fromEntries(REVENUE_KEYS.map((k) => [k, evals[k].value])) as Revenue;
+  /** số liệu chốt ca: tích "gồm tiền két" → Tiền mặt = số đếm − tiền két */
+  const revFor = (withKet: boolean): Revenue => ({ ...counted0, tm: withKet ? counted0.tm - CASH_FLOAT : counted0.tm });
+  const revenue = revFor(ket);
+  const ketTooSmall = ket && !!raw.tm.trim() && counted0.tm < CASH_FLOAT;
   const diff = revenueDiff(revenue);
   const hasDt = !!raw.dt.trim();
   // DT máy do admin cấp – NV có thì ghi (DTm), không có → admin bổ sung sau. Bắt buộc: TM, TK
@@ -74,13 +86,22 @@ export default function ClosingForm({
   const counted = closingSum(revenue);
   const totalEval = evalMoneyExpr(total);
   const hasTotal = !!total.trim() && totalEval.ok;
-  const totalDiff = hasTotal ? totalEval.value - counted : 0;
+  // tờ chốt ca ghi theo số đếm (gồm cả tiền két) → khớp 1 trong 2 cách cộng đều là đúng
+  const totalDiff = hasTotal ? (ket && totalEval.value === counted + CASH_FLOAT ? 0 : totalEval.value - counted) : 0;
   const missing = REQUIRED.filter((k) => !raw[k].trim());
   const invalid = REVENUE_KEYS.some((k) => raw[k].trim() && !evals[k].ok) || (!!total.trim() && !totalEval.ok);
-  const ready = !missing.length && !invalid;
+  const ready = !missing.length && !invalid && !ketTooSmall;
+  // Âm/Dương DƯƠNG từ 1,9tr (tiền thật dư so với DT máy) mà chưa tích két → có thể đã đếm cả tiền két
+  const ketWarn = !ket && hasDt && diff >= CASH_FLOAT_WARN;
 
   // chụp xong 1 ảnh → gửi luôn (ảnh chỉ gửi vào nhóm Telegram, không lưu)
-  const submit = async () => {
+  const submit = async (opts: { ket?: boolean; declined?: boolean } = {}) => {
+    const withKet = opts.ket ?? ket;
+    // dư ≈ tiền két mà chưa tích, chưa trả lời cảnh báo → hỏi lại 1 lần trước khi gửi
+    if (!withKet && ketWarn && !ketNo && !opts.declined) return setAskKet(true);
+    setAskKet(false);
+    const rev = revFor(withKet);
+    const declined = !withKet && ketWarn && (ketNo || !!opts.declined);
     setBusy(true);
     setResult(null);
     let pos: GeolocationPosition | null = null;
@@ -90,7 +111,7 @@ export default function ClosingForm({
     const r = await fetch("/api/closing", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ photos: photo ? [photo] : [], ocr: ocr?.state === "done" ? { status: "OK", values: ocr.values } : ocr?.state === "error" ? { status: "FAILED", error: ocr.text.slice(0, 300) } : undefined, closingShift: shiftKey, note, revenue: { ...revenue, dt: hasDt ? revenue.dt : null }, staffTotal: hasTotal ? totalEval.value : null, revenueInput: raw, lat: pos?.coords.latitude, lng: pos?.coords.longitude }),
+      body: JSON.stringify({ photos: photo ? [photo] : [], ocr: ocr?.state === "done" ? { status: "OK", values: ocr.values } : ocr?.state === "error" ? { status: "FAILED", error: ocr.text.slice(0, 300) } : undefined, closingShift: shiftKey, note, revenue: { ...rev, dt: hasDt ? rev.dt : null }, cashFloat: withKet ? CASH_FLOAT : 0, ketDeclined: declined, staffTotal: hasTotal ? totalEval.value : null, revenueInput: raw, lat: pos?.coords.latitude, lng: pos?.coords.longitude }),
     });
     const j = await r.json().catch(() => ({ error: "Lỗi mạng" }));
     setBusy(false);
@@ -241,6 +262,61 @@ export default function ClosingForm({
                   aria-label={REVENUE_LABEL[k]}
                 />
               </Field>
+              {k === "tm" && (
+                <div className="mt-1.5 space-y-1.5">
+                  {ketWarn && !ketNo && (
+                    <div role="alert" className="space-y-2 rounded-xl bg-bad-bg px-3 py-2 text-sm text-danger ring-1 ring-bad-line">
+                      <p className="flex gap-1.5">
+                        <TriangleAlert size={16} className="mt-0.5 shrink-0" />
+                        <span>
+                          <b>Dư +{diff.toLocaleString("vi-VN")} đ so với DT máy – gần bằng tiền két.</b> Bạn có đếm cả {CASH_FLOAT.toLocaleString("vi-VN")} tiền két vào Tiền mặt không?
+                        </span>
+                      </p>
+                      <div className="flex gap-2">
+                        <Button type="button" variant="secondary" className="flex-1 text-sm" onClick={() => setKet(true)}>
+                          Đúng, đã gồm két – trừ 2tr
+                        </Button>
+                        <Button type="button" variant="outline" className="text-sm" onClick={() => setKetNo(true)}>
+                          Không, số đúng
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                  <label className={`flex cursor-pointer items-start gap-2.5 rounded-xl px-3 py-2 text-sm ring-1 ${ket ? "bg-ok-soft ring-secondary" : "bg-cream ring-line"}`}>
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-5 w-5 shrink-0 accent-secondary"
+                      checked={ket}
+                      onChange={(e) => {
+                        setKet(e.target.checked);
+                        setKetNo(false);
+                      }}
+                    />
+                    <span>
+                      <b className={ket ? "text-good" : ""}>Đã gồm tiền két {CASH_FLOAT.toLocaleString("vi-VN")}</b>
+                      <span className="block text-xs text-ink/60">
+                        {ket ? "App tự trừ – tiền két để lại cho ca sau." : "Tích nếu số đếm có cả tiền lẻ để lại két – app tự trừ 2 triệu."}
+                      </span>
+                    </span>
+                  </label>
+                  {ket && raw.tm.trim() && (
+                    <p className={`flex items-baseline justify-between rounded-lg px-3 py-1.5 text-sm ${ketTooSmall ? "bg-bad-bg text-danger" : "bg-cream"}`}>
+                      {ketTooSmall ? (
+                        <span>Tiền mặt nhỏ hơn tiền két {CASH_FLOAT.toLocaleString("vi-VN")} – kiểm tra lại hoặc bỏ tích.</span>
+                      ) : (
+                        <>
+                          <span className="text-ink/60">
+                            {counted0.tm.toLocaleString("vi-VN")} − {CASH_FLOAT.toLocaleString("vi-VN")} két
+                          </span>
+                          <span>
+                            Tính chốt ca: <b>{revenue.tm.toLocaleString("vi-VN")} đ</b>
+                          </span>
+                        </>
+                      )}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -251,7 +327,7 @@ export default function ClosingForm({
             <ExprMoneyInput value={total} onChange={setTotal} placeholder="Số tổng cuối tờ chốt ca" aria-label="Tổng nhân viên ghi" />
           </Field>
           <div className="mt-1.5 flex items-center justify-between text-sm">
-            <span className="text-ink/70">App cộng lại (TM + TK + Thu chi + Grab + Shopee)</span>
+            <span className="text-ink/70">App cộng lại (TM{ket ? " đã trừ két" : ""} + TK + Thu chi + Grab + Shopee)</span>
             <span className="font-semibold tabular-nums">{counted.toLocaleString("vi-VN")} đ</span>
           </div>
           {hasTotal && (
@@ -271,7 +347,9 @@ export default function ClosingForm({
           </span>
         </div>
         <p className="mt-1 text-[11px] text-ink/60">
-          {hasDt ? "= Doanh thu máy − (Tiền mặt + Tài khoản + Thu chi + Grab + Shopee)" : "Chưa có Doanh thu máy (DTm) – admin sẽ bổ sung rồi tính âm/dương."}
+          {hasDt
+            ? `= Doanh thu thật (Tiền mặt${ket ? " đã trừ két" : ""} + Tài khoản + Thu chi + Grab + Shopee) − Doanh thu máy`
+            : "Chưa có Doanh thu máy (DTm) – admin sẽ bổ sung rồi tính âm/dương."}
         </p>
 
         <Field label="Ghi chú (không bắt buộc)">
@@ -289,10 +367,47 @@ export default function ClosingForm({
           <p className="mt-1 text-center text-xs text-ink/60">
             {missing.length ? `Nhập ${missing.map((k) => REVENUE_LABEL[k]).join(", ")}. ` : ""}
             {invalid ? "Sửa ô bị đỏ. " : ""}
+            {ketTooSmall ? "Tiền mặt nhỏ hơn tiền két. " : ""}
             {!photo ? "Chưa có ảnh – sẽ gửi không kèm ảnh." : ""}
           </p>
         )}
       </Card>
+
+      <ConfirmDialog
+        open={askKet}
+        danger
+        title="Tiền mặt đã gồm tiền két chưa?"
+        confirmLabel="Đã gồm két – trừ 2tr rồi gửi"
+        cancelLabel="Kiểm tra lại"
+        busy={busy}
+        onCancel={() => setAskKet(false)}
+        onConfirm={() => {
+          setKet(true);
+          void submit({ ket: true });
+        }}
+      >
+        <p>
+          Doanh thu thật đang dư <b className="text-warn">+{diff.toLocaleString("vi-VN")} đ</b> so với máy. Nếu bạn đã đếm cả {CASH_FLOAT.toLocaleString("vi-VN")} tiền két thì chỉ còn{" "}
+          <b>
+            {diff - CASH_FLOAT > 0 ? "+" : ""}
+            {(diff - CASH_FLOAT).toLocaleString("vi-VN")} đ
+          </b>
+          .
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          disabled={busy}
+          onClick={() => {
+            setKetNo(true);
+            void submit({ declined: true });
+          }}
+        >
+          Không gồm két – vẫn gửi
+        </Button>
+        <p className="text-xs text-ink/60">Chọn “vẫn gửi”: tin nhóm sẽ ghi “NV xác nhận không gồm két”.</p>
+      </ConfirmDialog>
 
       {shooting && (
         <div className="fixed inset-0 z-50 flex flex-col bg-shade p-4">
