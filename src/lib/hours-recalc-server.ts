@@ -30,6 +30,13 @@ export async function recalcConfig() {
 }
 export type RecalcConfig = Awaited<ReturnType<typeof recalcConfig>>;
 
+/** Mức riêng của 1 nhân viên × tháng (HoursRecalc.threshold / maxShort) đè lên cài đặt chung. */
+export type RecalcOverride = { threshold?: number | null; maxShort?: number | null } | null | undefined;
+export function withOverride(conf: RecalcConfig, o: RecalcOverride): RecalcConfig {
+  if (!o || (o.threshold == null && o.maxShort == null)) return conf;
+  return { ...conf, threshold: o.threshold ?? conf.threshold, maxShortMin: o.maxShort ?? conf.maxShortMin };
+}
+
 type AttLite = {
   _id: unknown;
   workDate: string;
@@ -133,24 +140,30 @@ export type RecalcResult = { status: "applied" | "locked" | "cancelled"; plan?: 
  * Tính lại 1 nhân viên × 1 tháng và ghi. manual = admin bấm (bỏ cờ Huỷ); tự động thì bỏ qua người admin đã Huỷ.
  * Tháng đã trả lương → không đụng.
  */
-export async function applyUserMonth(userId: Id, month: string, opts: { by?: string; manual?: boolean; conf?: RecalcConfig } = {}): Promise<RecalcResult> {
+export async function applyUserMonth(
+  userId: Id,
+  month: string,
+  /** custom: đặt mức riêng cho nhân viên × tháng này ({…} = đặt, null = bỏ, về cài đặt chung; không truyền = giữ nguyên) */
+  opts: { by?: string; manual?: boolean; conf?: RecalcConfig; custom?: { threshold: number; maxShort: number } | null } = {},
+): Promise<RecalcResult> {
   await connectDB();
   const atts = await monthAtts(userId, month);
   if (await lockedFor(userId, month, atts)) return { status: "locked" };
-  if (!opts.manual) {
-    const st = await HoursRecalc.findOne({ userId, month }).select("cancelled").lean();
-    if (st?.cancelled) return { status: "cancelled" };
-  }
-  const conf = opts.conf ?? (await recalcConfig());
+  const st = await HoursRecalc.findOne({ userId, month }).select("cancelled threshold maxShort").lean();
+  if (!opts.manual && st?.cancelled) return { status: "cancelled" };
+  const custom = opts.custom === undefined ? st : opts.custom;
+  const conf = withOverride(opts.conf ?? (await recalcConfig()), custom);
   const plan = planFromAtts(atts, conf, await monthHolidays(month));
   const changed = await writeHours(atts, new Map(plan.picks.map((p) => [p.id, p.add])));
   // chưa từng tính và không cần tính → không tạo bản ghi trạng thái (đỡ rác)
-  const had = await HoursRecalc.exists({ userId, month });
+  const had = !!st;
   if (had || plan.picks.length || opts.manual) {
     await HoursRecalc.updateOne(
       { userId, month },
       {
+        ...(opts.custom === null ? { $unset: { threshold: 1, maxShort: 1 } } : {}),
         $set: {
+          ...(opts.custom ? { threshold: opts.custom.threshold, maxShort: opts.custom.maxShort } : {}),
           at: new Date(),
           by: opts.by ?? AUTO_BY,
           actual: plan.actual,
@@ -168,6 +181,14 @@ export async function applyUserMonth(userId: Id, month: string, opts: { by?: str
 }
 
 /** Huỷ tính lại: giờ công về số chấm công gốc, tự động bỏ qua người này trong tháng (tới khi admin bấm Tính lại). */
+/** Xem trước (KHÔNG ghi DB): kế hoạch tính lại 1 nhân viên × tháng với mức riêng `custom` (null = cài đặt chung). */
+export async function previewUserMonth(userId: Id, month: string, custom: { threshold: number; maxShort: number } | null) {
+  await connectDB();
+  const atts = await monthAtts(userId, month);
+  const conf = withOverride(await recalcConfig(), custom);
+  return planFromAtts(atts, conf, await monthHolidays(month));
+}
+
 export async function cancelUserMonth(userId: Id, month: string, by: string): Promise<RecalcResult> {
   await connectDB();
   const atts = await monthAtts(userId, month);
@@ -179,19 +200,12 @@ export async function cancelUserMonth(userId: Id, month: string, by: string): Pr
 }
 
 /**
- * Tự động khi nhân viên check-out / admin sửa chấm công (cài đặt "Ngay khi check-out"). Không bao giờ ném lỗi
- * (không được làm hỏng thao tác chính) – lỗi ghi Log lỗi hệ thống.
+ * Trước đây: chế độ "Ngay khi nhân viên check-out" tính lại ngay sau mỗi lần check-out / admin sửa chấm công.
+ * Chế độ này đã bỏ (chỉ còn 23:59 cuối tháng / Tắt) → không làm gì; giữ hàm để các chỗ gọi không phải đổi.
  */
 export async function autoRecalc(userId: Id | null | undefined, month: string | null | undefined) {
-  if (!userId || !month) return;
-  try {
-    const conf = await recalcConfig();
-    if (conf.mode !== "checkout") return;
-    await applyUserMonth(userId, month, { conf });
-  } catch (e) {
-    const { logError } = await import("./error-log");
-    logError({ level: "error", source: "system", area: "Tính lại giờ công (tự động)", fn: "autoRecalc", message: (e as Error).message, detail: (e as Error).stack });
-  }
+  void userId;
+  void month;
 }
 
 /** Nhiều lượt vừa bị đổi / xoá: tính lại mỗi nhân viên × tháng 1 lần. */
@@ -275,7 +289,6 @@ export async function runMonthEndRecalc(now = new Date()) {
  * Cron đêm (01:00 giờ VN – /api/cron/hourly):
  *  - monthEnd: ngày 1–4 → tính lại tháng trước (lượt check-out sau 23:59, admin sửa công / duyệt yêu cầu những ngày đầu tháng) trước khi
  *    bảng lương tự công bố ngày 5. Người admin đã Huỷ / tháng đã trả lương → bỏ qua.
- *  - checkout: lưới an toàn – nhân viên có lượt chấm công thay đổi trong 26 giờ qua (tháng này + tháng trước) mà chưa được tính lại → tính lại.
  */
 export async function runScheduledRecalc(now = new Date()) {
   await connectDB();
@@ -285,18 +298,5 @@ export async function runScheduledRecalc(now = new Date()) {
     const day = Number(localDate(now, TZ).slice(8));
     return day <= 4 ? { mode: conf.mode, month: prevMonth(month), users: await recalcMonthAll(prevMonth(month), conf) } : { mode: conf.mode, skipped: true };
   }
-  if (conf.mode !== "checkout") return { mode: conf.mode, skipped: true };
-  const since = new Date(now.getTime() - 26 * 3600_000);
-  const changed = await Attendance.aggregate<{ _id: { userId: Types.ObjectId; month: string }; last: Date }>([
-    { $match: { month: { $in: [month, prevMonth(month)] }, updatedAt: { $gte: since } } },
-    { $group: { _id: { userId: "$userId", month: "$month" }, last: { $max: "$updatedAt" } } },
-  ]);
-  let n = 0;
-  for (const c of changed) {
-    const st = await HoursRecalc.findOne({ userId: c._id.userId, month: c._id.month }).select("at").lean();
-    if (st?.at && st.at >= c.last) continue;
-    const r = await applyUserMonth(c._id.userId, c._id.month, { conf });
-    if (r.changed) n++;
-  }
-  return { mode: conf.mode, checked: changed.length, users: n };
+  return { mode: conf.mode, skipped: true };
 }

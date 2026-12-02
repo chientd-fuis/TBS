@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireAdmin } from "@/lib/guards";
 import { can } from "@/lib/permissions";
-import { AdminLoginLog, AuditLog, ErrorLog, HoursRecalc, PendingPhoto, ShiftTemplate, Store, User } from "@/lib/models";
+import { AdminLoginLog, AuditLog, ErrorLog, PendingPhoto, ShiftTemplate, Store, User } from "@/lib/models";
 import { getSettings } from "@/lib/settings";
 import { allowedWidgets } from "@/lib/dashboard-widgets";
 import { adminDashHidden } from "@/lib/theme-server";
@@ -14,9 +14,6 @@ import { Alert, Badge, Card, Field, Input, LinkButton, PageTitle } from "@/compo
 import { disconnectDrive, saveAutoCheckout, saveAutoPenalty, saveConfig, saveGoodsEnabled, saveAiPhoto, savePhotoTempDb, saveProbationConfig, saveRequestChat, saveUserAppAccess } from "../../actions/settings";
 import { autoPenaltySummary } from "@/lib/auto-penalty";
 import CleanupCard from "./CleanupCard";
-import HoursRecalcCard from "./HoursRecalcCard";
-import { recalcModeOf } from "@/lib/hours-recalc";
-import { recalcMonthOptions } from "@/lib/hours-recalc-server";
 import { lastAutoCleanup, latestCutoff, safeCutoff } from "@/lib/cleanup";
 
 export const dynamic = "force-dynamic";
@@ -56,12 +53,6 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
   // trang Tổng quan: khối được phép (theo quyền) + khối admin này đã tắt
   const widgets = allowedWidgets(admin);
   const dashOff = new Set(await adminDashHidden(admin.email).catch(() => []));
-  // Tự động tính lại giờ công: lần tính gần nhất
-  const lastRecalc = await HoursRecalc.findOne({ at: { $ne: null } }).sort({ at: -1 }).lean();
-  const lastRecalcUser = lastRecalc ? await User.findById(lastRecalc.userId).select("name").lean() : null;
-  const lastRecalcText = lastRecalc?.at
-    ? `${viDateTime(lastRecalc.at)} · ${lastRecalcUser?.name ?? "?"} · ${lastRecalc.by ?? ""}${lastRecalc.cancelled ? " (huỷ)" : ` · ${String(lastRecalc.before ?? "").replace(".", ",")} → ${String(lastRecalc.after ?? "").replace(".", ",")}`}`
-    : undefined;
 
   return (
     <>
@@ -285,15 +276,11 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
           </Card>
         )}
 
-        <HoursRecalcCard
-          mode={recalcModeOf(s.hoursRecalcMode)}
-          threshold={s.hoursRecalcThreshold ?? 1}
-          maxShort={s.hoursRecalcMaxShort ?? 23}
-          isOwner={isOwner}
-          last={lastRecalcText}
-          months={await recalcMonthOptions()}
-          canRun={can(admin, "attendance.edit")}
-        />
+        <Card title="⏱ Tự động tính lại giờ công">
+          <p className="text-sm text-ink/70">
+            Cài đặt đã chuyển sang <Link className="text-accent underline" href="/admin/attendance#tinh-lai-gio-cong">Bảng chấm công → Tính lại giờ công</Link> (panel “Cài đặt tự động tính lại”).
+          </p>
+        </Card>
 
         <Card title="Cấu hình chấm công">
           <ActionForm action={saveConfig} submitLabel="Lưu cấu hình" successText="Đã lưu">

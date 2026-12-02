@@ -437,6 +437,9 @@ const HoursRecalcSchema = new Schema(
     after: Number, // giờ công sau tính lại
     picks: Number, // số ca được cộng
     enough: Boolean, // false = không đủ ca thiếu ít phút để đưa chênh về ngưỡng
+    // mức RIÊNG cho nhân viên này trong tháng (trống = theo cài đặt chung): ngưỡng chênh (giờ) · phút thiếu tối đa
+    threshold: Number,
+    maxShort: Number,
   },
   { timestamps: true },
 );

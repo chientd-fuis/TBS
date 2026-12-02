@@ -126,20 +126,23 @@ export function baseHours(a: { roundedHours?: number | null; autoPlus?: number |
   return autoApplied(a) ? r2(a.autoBase!) : a.roundedHours || 0;
 }
 
-/** Ngưỡng / phút thiếu hợp lệ (bước 0,5h): ngưỡng ≥ 1 bước, phút thiếu < 1 bước. */
-export const RECALC_THRESHOLDS = [0.5, 1, 1.5, 2] as const;
-export const RECALC_MAX_SHORT = [10, 15, 20, 23, 25] as const;
-export type RecalcMode = "monthEnd" | "checkout" | "off";
+/** Ngưỡng chênh (giờ) admin tự nhập: từ 1 bước làm tròn tới 10h. */
+export const RECALC_THRESHOLD_MAX = 10;
+/** Phút thiếu tối đa (admin tự nhập): 1 phút → dưới 1 bước làm tròn (bước 0,5h → tối đa 29'). */
+export function recalcLimits(stepHours: number) {
+  const stepMin = Math.round((stepHours || 0.5) * 60);
+  return { minThreshold: stepHours || 0.5, maxThreshold: RECALC_THRESHOLD_MAX, maxShort: Math.max(1, stepMin - 1) };
+}
+export type RecalcMode = "monthEnd" | "off";
 export const RECALC_MODES: { v: RecalcMode; label: string; hint: string }[] = [
   {
     v: "monthEnd",
     label: "23:59 ngày cuối tháng",
     hint: "Tính cả tháng cho mọi nhân viên lúc 23:59 ngày cuối tháng. Ngày 1–4 tháng sau tự tính lại lần nữa (lượt check-out muộn / admin sửa công) trước khi công bố bảng lương. Không gửi thông báo.",
   },
-  { v: "checkout", label: "Ngay khi nhân viên check-out", hint: "Mỗi lần check-out / admin chấm hộ, sửa giờ, duyệt yêu cầu: tính lại tháng đó cho riêng nhân viên này – số đỏ cập nhật tức thì." },
   { v: "off", label: "Tắt – chỉ khi admin bấm Tính lại", hint: "Admin tự bấm ở Bảng chấm công → Tính lại giờ công." },
 ];
-/** Giá trị lưu trong Settings → chế độ (trống / giá trị cũ nightly, monthly → mặc định 23:59 cuối tháng). */
+/** Giá trị lưu trong Settings → chế độ (trống / giá trị cũ nightly, monthly, checkout đã bỏ → mặc định 23:59 cuối tháng). */
 export function recalcModeOf(v: unknown): RecalcMode {
-  return v === "checkout" || v === "off" ? v : "monthEnd";
+  return v === "off" ? "off" : "monthEnd";
 }

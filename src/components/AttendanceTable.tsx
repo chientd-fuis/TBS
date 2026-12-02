@@ -213,16 +213,26 @@ export function AttendanceTable({
             const diff = Math.round((s.totalRounded - s.totalActual) * 100) / 100;
             return (
               <tfoot>
+                {/* viết đủ từng ô theo cột (không gộp) → ẩn cột (ColumnToggle) vẫn thẳng hàng */}
                 <tr className="bg-primary-light font-bold">
                   {select && <td></td>}
-                  <td colSpan={3}>Tổng (lượt đã check-out)</td>
-                  <td className="text-right" title="Tổng giờ thực tế">{hoursVi(s.totalActual)}</td>
+                  <td className="whitespace-normal">Tổng (đã check-out)</td>
                   <td></td>
-                  <td className="text-right" title="Tổng giờ tính công">{hoursVi(s.totalRounded)}</td>
-                  <td colSpan={4 + (actions ? 1 : 0)} className={`text-sm ${diff > 0 ? "text-good" : diff < 0 ? "text-danger" : "text-ink/60"}`}>
-                    Chênh (tính công − thực tế): {diff > 0 ? "+" : diff < 0 ? "−" : ""}
-                    {hoursVi(Math.abs(diff))}h
+                  <td></td>
+                  {!staffView && <td className="text-right" title="Tổng giờ thực tế">{hoursVi(s.totalActual)}</td>}
+                  {!staffView && <td></td>}
+                  <td className="text-right" title="Tổng giờ tính công">
+                    {hoursVi(s.totalRounded)}
+                    <span className={`block text-[11px] font-semibold whitespace-nowrap ${diff > 0 ? "text-good" : diff < 0 ? "text-danger" : "text-ink/60"}`}>
+                      chênh {diff > 0 ? "+" : diff < 0 ? "−" : ""}
+                      {hoursVi(Math.abs(diff))}h
+                    </span>
                   </td>
+                  <td></td>
+                  <td></td>
+                  {!staffView && <td></td>}
+                  <td></td>
+                  {actions && <td></td>}
                 </tr>
               </tfoot>
             );

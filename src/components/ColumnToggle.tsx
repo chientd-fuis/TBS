@@ -5,7 +5,7 @@ import { cn } from "@/lib/format";
 /**
  * Ẩn / hiện cột của bảng bên trong (cho mobile dễ nhìn). cols = các cột được phép ẩn (n = thứ tự cột, bắt đầu từ 1);
  * cột không có trong cols luôn hiện. Ẩn bằng CSS nth-child → không đụng bảng server; nhớ lựa chọn trên máy này (storageKey).
- * Ô gộp cột (colSpan) không bị ẩn → dòng nào cần thẳng hàng thì viết đủ ô.
+ * Ô gộp cột (colSpan) không bị ẩn → dòng nào cần thẳng hàng thì viết đủ ô (cả dòng tổng ở tfoot).
  */
 export function ColumnToggle({
   cols,
@@ -52,7 +52,13 @@ export function ColumnToggle({
   const toggle = (n: number) => save(hidden.includes(n) ? hidden.filter((x) => x !== n) : [...hidden, n]);
   const presetHidden = all.filter((n) => !presetShow.includes(n));
   const minimal = hidden.length === presetHidden.length && presetHidden.every((n) => hidden.includes(n));
-  const css = hidden.map((n) => `.${scope} thead th:nth-child(${n}), .${scope} tbody tr > td:nth-child(${n}):not([colspan]) { display: none; }`).join("\n");
+  // :not(td th / td td) → bỏ qua bảng con lồng trong ô (VD chi tiết ca mở ra dưới 1 dòng)
+  const css = hidden
+    .map(
+      (n) =>
+        `.${scope} thead th:nth-child(${n}):not(td th), .${scope} tbody tr > td:nth-child(${n}):not([colspan]):not(td td), .${scope} tfoot tr > td:nth-child(${n}):not([colspan]):not(td td) { display: none; }`,
+    )
+    .join("\n");
 
   return (
     <div className={scope}>
