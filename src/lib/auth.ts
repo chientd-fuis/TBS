@@ -1,5 +1,7 @@
 import type { NextAuthOptions } from "next-auth";
 import GoogleProvider from "next-auth/providers/google";
+import CredentialsProvider from "next-auth/providers/credentials";
+import { normUsername, PW_LOCK_MINUTES, PW_MAX_FAILS, verifyPassword } from "./password";
 import { getServerSession } from "next-auth";
 import { connectDB } from "./db";
 import { AdminAccount, AdminLoginLog, Settings, User } from "./models";
@@ -43,12 +45,53 @@ export const authOptions: NextAuthOptions = {
       clientId: process.env.GOOGLE_CLIENT_ID || "",
       clientSecret: process.env.GOOGLE_CLIENT_SECRET || "",
     }),
+    // tên đăng nhập / mật khẩu (lib/password.ts) – trả về email của hồ sơ → phần còn lại y như đăng nhập Gmail
+    CredentialsProvider({
+      id: "password",
+      name: "Tên đăng nhập",
+      credentials: { username: { type: "text" }, password: { type: "password" } },
+      async authorize(c) {
+        const username = normUsername(c?.username);
+        const pw = String(c?.password ?? "");
+        if (!username || !pw) throw new Error("Nhập tên đăng nhập và mật khẩu");
+        await connectDB();
+        const u = await User.findOne({ username }).select("email passwordHash pwFails pwLockUntil status name").lean();
+        if (!u?.passwordHash) throw new Error("Sai tên đăng nhập hoặc mật khẩu");
+        const now = Date.now();
+        if (u.pwLockUntil && u.pwLockUntil.getTime() > now) {
+          const m = Math.ceil((u.pwLockUntil.getTime() - now) / 60_000);
+          throw new Error(`Sai quá ${PW_MAX_FAILS} lần – tạm khoá, thử lại sau ${m} phút`);
+        }
+        if (!(await verifyPassword(pw, u.passwordHash))) {
+          const fails = (u.pwFails || 0) + 1;
+          if (fails >= PW_MAX_FAILS) {
+            await User.updateOne({ _id: u._id }, { $set: { pwFails: 0, pwLockUntil: new Date(now + PW_LOCK_MINUTES * 60_000) } });
+            throw new Error(`Sai quá ${PW_MAX_FAILS} lần – tạm khoá ${PW_LOCK_MINUTES} phút`);
+          }
+          await User.updateOne({ _id: u._id }, { $set: { pwFails: fails } });
+          throw new Error(`Sai tên đăng nhập hoặc mật khẩu. Còn ${PW_MAX_FAILS - fails} lần thử.`);
+        }
+        await User.updateOne({ _id: u._id }, { $set: { pwFails: 0 }, $unset: { pwLockUntil: 1 } });
+        return { id: String(u._id), email: u.email, name: u.name || username };
+      },
+    }),
   ],
   session: { strategy: "jwt", maxAge: 30 * 24 * 3600 },
   pages: { signIn: "/login" },
   callbacks: {
-    async signIn({ user }) {
+    // phiên đăng nhập bằng mật khẩu: nhớ lúc đăng nhập → đổi mật khẩu sau đó thì phiên cũ hết hiệu lực (lib/guards.ts)
+    async jwt({ token, account }) {
+      if (account?.provider === "password") token.pwAt = Date.now();
+      else if (account) delete token.pwAt;
+      return token;
+    },
+    async session({ session, token }) {
+      (session as { pwAt?: number }).pwAt = typeof token.pwAt === "number" ? token.pwAt : undefined;
+      return session;
+    },
+    async signIn({ user, account }) {
       if (!user.email) return false;
+      if (account?.provider === "password") return true; // hồ sơ đã có sẵn (authorize)
       // Admin Tổng không phải nhân viên → không tạo User
       await connectDB();
       if (isOwnerEmail(user.email)) {
@@ -69,6 +112,12 @@ export const authOptions: NextAuthOptions = {
     },
   },
 };
+
+/** Lúc đăng nhập bằng mật khẩu (ms) – undefined = đăng nhập Google. */
+export async function getSessionPwAt() {
+  const s = await getServerSession(authOptions);
+  return (s as { pwAt?: number } | null)?.pwAt;
+}
 
 export async function getSessionEmail() {
   const s = await getServerSession(authOptions);

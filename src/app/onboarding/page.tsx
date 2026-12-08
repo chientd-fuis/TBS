@@ -5,6 +5,7 @@ import { Store } from "@/lib/models";
 import { Logo } from "@/components/Logo";
 import { Alert } from "@/components/ui";
 import OnboardingForm from "./OnboardingForm";
+import { isLocalEmail } from "@/lib/password";
 
 export default async function OnboardingPage() {
   const email = await getSessionEmail();
@@ -22,7 +23,7 @@ export default async function OnboardingPage() {
         <Logo size={48} />
         <div>
           <h1 className="text-lg font-bold text-accent">Đăng ký nhân viên</h1>
-          <p className="text-xs text-ink/70">{email}</p>
+          <p className="text-xs text-ink/70">{isLocalEmail(email) ? `Tên đăng nhập: ${user.username ?? ""}` : email}</p>
         </div>
       </div>
       {user.status === "REJECTED" && (

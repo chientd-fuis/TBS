@@ -14,6 +14,7 @@ import { Alert, Badge, Card, Field, Input, LinkButton, PageTitle } from "@/compo
 import { disconnectDrive, saveAutoCheckout, saveAutoPenalty, saveConfig, saveGoodsEnabled, saveAiPhoto, savePhotoTempDb, saveProbationConfig, saveRequestChat, saveUserAppAccess } from "../../actions/settings";
 import { autoPenaltySummary } from "@/lib/auto-penalty";
 import CleanupCard from "./CleanupCard";
+import { saveUserSelfPassword } from "../../actions/login-accounts";
 import { lastAutoCleanup, latestCutoff, safeCutoff } from "@/lib/cleanup";
 
 export const dynamic = "force-dynamic";
@@ -238,6 +239,29 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </ActionForm>
           </Card>
         )}
+
+        <Card title="🔑 Đăng nhập nhân viên bằng tên đăng nhập / mật khẩu">
+          <ActionForm action={saveUserSelfPassword} submitLabel="Lưu" successText="Đã lưu" className="space-y-3">
+            <fieldset disabled={!isOwner} className="space-y-3">
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" name="userSelfPassword" defaultChecked={s.userSelfPassword === true} className="mt-0.5 h-4 w-4" />
+                <span>
+                  <b>Cho phép nhân viên tự tạo tên đăng nhập / mật khẩu</b>
+                  <span className="block text-xs text-ink/60">
+                    Bật: trang đăng nhập có “Đăng ký tài khoản mới”, và nhân viên Gmail tự thêm mật khẩu dự phòng ở Tài khoản. Mặc định tắt.
+                  </span>
+                </span>
+              </label>
+            </fieldset>
+          </ActionForm>
+          <ul className="mt-3 list-disc space-y-1 border-t border-line pt-3 pl-5 text-xs text-ink/70">
+            <li>Tắt (mặc định): chỉ admin tạo được – dùng khi Gmail của nhân viên bị lỗi (Nhân viên → hồ sơ → Tài khoản đăng nhập).</li>
+            <li>Mật khẩu ít nhất 6 ký tự, lưu dạng mã hoá (admin cũng không xem được) – quên thì admin đặt lại mật khẩu tạm.</li>
+            <li>1 nhân viên có thể đăng nhập cả 2 cách (Gmail + tên đăng nhập) vào cùng 1 hồ sơ. Duyệt thiết bị vẫn như cũ.</li>
+            <li>Sai mật khẩu 5 lần liên tiếp → khoá 15 phút.</li>
+          </ul>
+          {!isOwner && <p className="mt-2 text-xs text-ink/60">Chỉ Admin Tổng được thay đổi cài đặt này.</p>}
+        </Card>
 
         {isOwner && (
           <Card title="Kết nối Google Drive (lưu ảnh chấm công)">

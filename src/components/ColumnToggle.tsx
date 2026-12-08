@@ -94,8 +94,7 @@ export function ColumnToggle({
           <span className="self-center text-xs text-ink/50">{keepNote}</span>
         </div>
       )}
-      {/* tách hàng nút khỏi tiêu đề bảng */}
-      <div className="mt-3">{children}</div>
+      {children}
     </div>
   );
 }

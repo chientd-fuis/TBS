@@ -214,8 +214,7 @@ export default async function AttendanceAdmin({
             "Bấm lại cơ sở đang chọn để bỏ chọn → xem tất cả nhân viên."
           )}
         </p>
-        {/* mobile: ẩn cho gọn – chỉ hiện khi đang lọc hoặc có lượt quên check-out cần xử lý */}
-        <div className={cn("flex-wrap items-center gap-1.5", status || counts.MISSING_CHECKOUT ? "flex" : "hidden sm:flex")} role="group" aria-label="Trạng thái">
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Trạng thái">
           <Link href={href({ status: null })} className={chip(!status)}>
             Tất cả <span className="rounded-full bg-black/10 px-1.5 text-xs">{allRows.length}</span>
           </Link>

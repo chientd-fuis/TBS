@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getAdmin, type AdminSession } from "./admin-session";
-import { getSessionEmail, isOwnerEmail, userAppBlocked } from "./auth";
+import { getSessionEmail, getSessionPwAt, isOwnerEmail, userAppBlocked } from "./auth";
 import { connectDB } from "./db";
 import { User } from "./models";
 import { ensureSeed } from "./settings";
@@ -69,6 +69,14 @@ export async function requireActiveUser() {
     const { AdminAccount } = await import("./models");
     if (await AdminAccount.exists({ email })) redirect("/admin/login");
     redirect("/login");
+  }
+  // đăng nhập bằng mật khẩu: đã đổi mật khẩu sau lúc đăng nhập → đăng nhập lại · mật khẩu tạm admin cấp → bắt đổi
+  if (u.passwordHash || u.passwordChangedAt) {
+    const pwAt = await getSessionPwAt();
+    if (pwAt) {
+      if (u.passwordChangedAt && u.passwordChangedAt.getTime() > pwAt + 5_000) redirect("/login?error=pwchanged");
+      if (u.mustChangePassword) redirect("/set-password");
+    }
   }
   if (u.status === "NEW" || u.status === "REJECTED") redirect("/onboarding");
   if (u.status === "PENDING") redirect("/pending");

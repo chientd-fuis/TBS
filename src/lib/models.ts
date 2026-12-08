@@ -55,6 +55,8 @@ const SettingsSchema = new Schema(
     // App nhân viên cho Gmail admin (có hồ sơ nhân viên): mặc định chặn – đăng nhập luôn vào trang quản lý
     adminUserApp: { type: Boolean, default: false }, // admin (AdminAccount) được vào app nhân viên
     ownerUserApp: { type: Boolean, default: false }, // Admin Tổng được vào app nhân viên
+    // Đăng nhập bằng tên đăng nhập / mật khẩu: nhân viên được tự tạo (đăng ký mới / tự thêm ở Tài khoản). Mặc định tắt → chỉ admin tạo.
+    userSelfPassword: { type: Boolean, default: false },
     // Giờ cấm check-in (lib/auto-checkout.ts checkinLock): mặc định bật, 01:00–06:00 giờ cơ sở
     quietCheckinOn: { type: Boolean, default: true },
     quietCheckinFrom: { type: String, default: "01:00" },
@@ -175,6 +177,13 @@ const UserSchema = new Schema(
     // quyền quản lý admin cấp cho nhân viên (lib/permissions.ts): schedule | bonus | cover
     // nhân viên admin tự tạo, không có Gmail đăng nhập (VD đã nghỉ việc – để nhập chấm công / tính lương tháng cũ)
     noLogin: { type: Boolean, default: false },
+    // Đăng nhập bằng tên đăng nhập / mật khẩu (lib/password.ts) – song song Gmail, cùng 1 hồ sơ
+    username: { type: String, lowercase: true, trim: true, unique: true, sparse: true },
+    passwordHash: String, // scrypt – không xem lại được
+    mustChangePassword: { type: Boolean, default: false }, // mật khẩu tạm admin cấp → bắt đổi lần đầu
+    passwordChangedAt: Date, // đổi mật khẩu → phiên đăng nhập bằng mật khẩu cũ hết hiệu lực
+    pwFails: { type: Number, default: 0 },
+    pwLockUntil: Date,
     managerPerms: { type: [String], default: [] },
     managerStoreIds: { type: [Schema.Types.ObjectId], default: [] }, // cơ sở được quản lý thêm (ngoài cơ sở gốc)
     // màu giao diện app nhân viên (Tài khoản → Màu giao diện; lib/themes.ts). Thử việc luôn màu tím, bỏ qua trường này.

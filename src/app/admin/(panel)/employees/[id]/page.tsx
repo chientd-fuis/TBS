@@ -15,11 +15,14 @@ import { probationAction, setPayTerms, setStaffPerms, setWage, updateEmployee } 
 import { OFFICIAL_WAGE, PROBATION_WAGE, probationConfig, probationEnd, probationShifts, TRIAL_SHIFTS } from "@/lib/probation";
 import { STAFF_PERMS } from "@/lib/permissions";
 import TransferAccount from "./TransferAccount";
+import LoginAccountCard from "./LoginAccountCard";
+import { can } from "@/lib/permissions";
+import { isLocalEmail, suggestUsername } from "@/lib/password";
 
 export const dynamic = "force-dynamic";
 
 export default async function EmployeeDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ transferred?: string }> }) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const { id } = await params;
   const { transferred } = await searchParams;
   const u = await User.findById(id).lean().catch(() => null);
@@ -59,7 +62,7 @@ export default async function EmployeeDetail({ params, searchParams }: { params:
   const acc = decrypt(u.bankAccountEnc);
   return (
     <>
-      <PageTitle sub={u.noLogin ? "Không có tài khoản đăng nhập (admin tạo để nhập chấm công / tính lương)" : u.email}>
+      <PageTitle sub={u.noLogin ? "Không có tài khoản đăng nhập (admin tạo để nhập chấm công / tính lương)" : isLocalEmail(u.email) ? `Tên đăng nhập: ${u.username ?? "—"} · chưa gắn Gmail` : u.email}>
         <Link href="/admin/employees" className="text-sm font-normal underline">Nhân viên</Link> / {u.name}
       </PageTitle>
       {transferred && <Alert tone="green">Đã chuyển toàn bộ dữ liệu từ tài khoản Gmail cũ sang {u.email} và xoá tài khoản cũ.</Alert>}
@@ -278,6 +281,20 @@ export default async function EmployeeDetail({ params, searchParams }: { params:
             </div>
           </ActionForm>
         </Card>
+        {!u.noLogin && (
+          <Card title="🔑 Tài khoản đăng nhập">
+            <LoginAccountCard
+              userId={String(u._id)}
+              gmail={isLocalEmail(u.email) ? null : u.email}
+              username={u.username ?? null}
+              suggested={suggestUsername(u.email, u.name || u.googleName)}
+              mustChange={!!u.mustChangePassword}
+              locked={!!u.pwLockUntil && new Date(u.pwLockUntil).getTime() > Date.now()}
+              canEdit={can(admin, "employees.edit")}
+              appUrl={process.env.NEXTAUTH_URL ?? ""}
+            />
+          </Card>
+        )}
         <Card title="Chuyển sang tài khoản Gmail mới">
           <TransferAccount fromId={String(u._id)} fromEmail={u.email} fromName={u.name || u.googleName || u.email} candidates={candidates} />
         </Card>

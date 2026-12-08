@@ -11,13 +11,18 @@ import ThemePicker from "@/components/user/ThemePicker";
 import { isThemeId } from "@/lib/themes";
 import { setMyTheme } from "../actions";
 import { getSettings } from "@/lib/settings";
+import { isLocalEmail } from "@/lib/password";
+import { ChangePasswordForm, CreateLoginForm } from "@/components/user/PasswordForms";
 
 export default async function AccountPage() {
   const user = await requireActiveUser();
   const store = await Store.findById(user.storeId).lean();
   const devices = await Device.find({ userId: user._id }).sort({ lastSeenAt: -1 }).lean();
   const acc = decrypt(user.bankAccountEnc);
-  const pv = (await getSettings()).privacyVersion ?? 0;
+  const settings = await getSettings();
+  const pv = settings.privacyVersion ?? 0;
+  const gmail = isLocalEmail(user.email) ? null : user.email;
+  const hasPw = !!(user.username && user.passwordHash);
   return (
     <>
       <Card title="Màu giao diện">
@@ -25,7 +30,7 @@ export default async function AccountPage() {
       </Card>
       <Card title="Thông tin cá nhân">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-          <dt className="text-ink/60">Email</dt><dd className="break-all">{user.email}</dd>
+          {gmail && <><dt className="text-ink/60">Email</dt><dd className="break-all">{gmail}</dd></>}
           <dt className="text-ink/60">Cơ sở</dt><dd>{store?.name}</dd>
           {user.payType === "FULLTIME" ? (
             <><dt className="text-ink/60">Lương cứng</dt><dd>{vnd(user.monthlySalary)} / tháng</dd></>
@@ -42,6 +47,29 @@ export default async function AccountPage() {
           </div>
         </ActionForm>
         <p className="mt-2 text-xs text-ink/60">Email, cơ sở và lương giờ do admin quản lý.</p>
+      </Card>
+      <Card title="🔑 Đăng nhập & bảo mật">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+          <dt className="text-ink/60">Google</dt>
+          <dd className="break-all">{gmail ? <span className="font-semibold text-good">✓ {gmail}</span> : <span className="text-ink/60">Chưa liên kết (nhờ admin gắn Gmail)</span>}</dd>
+          <dt className="text-ink/60">Tên đăng nhập</dt>
+          <dd>{hasPw ? <span className="font-semibold text-good">✓ {user.username}</span> : <span className="text-ink/60">Chưa có</span>}</dd>
+        </dl>
+        <div className="mt-4">
+          {hasPw ? (
+            <details>
+              <summary className="cursor-pointer font-semibold text-accent">Đổi mật khẩu</summary>
+              <div className="mt-3"><ChangePasswordForm username={user.username!} /></div>
+            </details>
+          ) : settings.userSelfPassword === true ? (
+            <details>
+              <summary className="cursor-pointer font-semibold text-accent">Tạo tên đăng nhập & mật khẩu (dự phòng khi Google lỗi)</summary>
+              <div className="mt-3"><CreateLoginForm mode="add" /></div>
+            </details>
+          ) : (
+            <p className="text-xs text-ink/60">Nếu không đăng nhập được bằng Google, nhờ admin tạo tên đăng nhập & mật khẩu cho bạn.</p>
+          )}
+        </div>
       </Card>
       <Card title="Thiết bị">
         <ul className="space-y-2 text-sm">
