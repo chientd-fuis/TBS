@@ -694,7 +694,7 @@ const DayRevenueSchema = new Schema(
     calcVersion: Number, // 2 = luỹ kế
     note: String,
     sheet: {
-      status: { type: String, enum: ["PENDING", "SENT", "FAILED", "DISABLED"], default: "PENDING" },
+      status: { type: String, enum: ["PENDING", "SENT", "FAILED", "DISABLED", "MANUAL"], default: "PENDING" }, // MANUAL = admin sửa → chờ bấm "Ghi lại sheet" (cron không tự ghi)
       error: String,
       range: String,
       attempts: { type: Number, default: 0 },

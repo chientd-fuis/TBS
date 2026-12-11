@@ -56,7 +56,7 @@ async function applyRevenueImport__(storeId: string, items: { closingId: string;
   try {
     const admin = await assertOwner();
     const actor = adminActor(admin);
-    const { recomputeDay, syncDaySheet } = await import("@/lib/day-revenue");
+    const { recomputeDay } = await import("@/lib/day-revenue");
     const updated: NonNullable<ApplyResult["updated"]> = [];
     for (const it of items.slice(0, 62)) {
       const dt = Math.round(Number(it.dt));
@@ -69,8 +69,7 @@ async function applyRevenueImport__(storeId: string, items: { closingId: string;
         { _id: c._id },
         { $set: { "revenue.dt": dt, "revenueInput.dt": String(dt), dtImport: { at: new Date(), by: actor.name, prev, file: fileName.slice(0, 120) } } },
       );
-      const { wasSynced, changed } = await recomputeDay(storeId, it.date); // → syncRevenueGap
-      if (wasSynced && changed) await syncDaySheet(storeId, it.date).catch(() => null);
+      await recomputeDay(storeId, it.date, { byAdmin: true }); // → syncRevenueGap; không tự ghi sheet
       updated.push({ date: it.date, prev, dt, closingId: String(c._id) });
     }
     await audit(actor, "closing.importDt", { type: "Store", id: storeId }, null, { fileName, updated });
@@ -91,15 +90,14 @@ async function applyRevenueImport__(storeId: string, items: { closingId: string;
 async function undoRevenueImport__(storeId: string, updated: { date: string; prev: number | null; dt: number; closingId: string }[]): Promise<ApplyResult> {
   try {
     const admin = await assertOwner();
-    const { recomputeDay, syncDaySheet } = await import("@/lib/day-revenue");
+    const { recomputeDay } = await import("@/lib/day-revenue");
     for (const u of updated) {
       const r = await ShiftClosing.updateOne(
         { _id: u.closingId, storeId, "revenue.dt": u.dt },
         { $set: { "revenue.dt": u.prev, "revenueInput.dt": u.prev == null ? "" : String(u.prev) }, $unset: { dtImport: 1 } },
       );
       if (!r.modifiedCount) continue;
-      const { wasSynced, changed } = await recomputeDay(storeId, u.date);
-      if (wasSynced && changed) await syncDaySheet(storeId, u.date).catch(() => null);
+      await recomputeDay(storeId, u.date, { byAdmin: true }); // không tự ghi sheet
     }
     await audit(adminActor(admin), "closing.importDt.undo", { type: "Store", id: storeId }, null, { updated });
     revalidatePath("/admin/closings");

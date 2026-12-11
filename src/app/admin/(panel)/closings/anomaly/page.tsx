@@ -66,7 +66,7 @@ export default async function AnomalyPage() {
                     </p>
                     {i.detail && <p className="text-xs break-words text-ink/80">{i.detail}</p>}
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <Link className="text-accent underline" href={`/admin/closings?store=${i.storeId}&date=${i.workDate}`}>Mở lượt chốt ca →</Link>
+                      <Link className="text-accent underline" href={`/admin/closings?store=${i.storeId}&month=${i.workDate.slice(0, 7)}&sort=date`}>Mở lượt chốt ca →</Link>
                       <ActionForm action={resolveAnomaly} submitLabel={i.resolved ? "Bỏ đánh dấu" : "Đã xử lý"} variant="ghost" successText="">
                         <input type="hidden" name="key" value={i.key} />
                         {i.resolved && <input type="hidden" name="undo" value="1" />}
@@ -88,7 +88,7 @@ export default async function AnomalyPage() {
                         <td className="text-xs">{i.detail}</td>
                         <td className="whitespace-nowrap">
                           <div className="flex flex-col gap-1 text-xs">
-                            <Link className="text-accent underline" href={`/admin/closings?store=${i.storeId}&date=${i.workDate}`}>Mở lượt chốt ca →</Link>
+                            <Link className="text-accent underline" href={`/admin/closings?store=${i.storeId}&month=${i.workDate.slice(0, 7)}&sort=date`}>Mở lượt chốt ca →</Link>
                             <ActionForm action={resolveAnomaly} submitLabel={i.resolved ? "Bỏ đánh dấu" : "Đã xử lý"} variant="ghost" successText="">
                               <input type="hidden" name="key" value={i.key} />
                               {i.resolved && <input type="hidden" name="undo" value="1" />}

@@ -28,7 +28,7 @@ export type DayRow = Fig & {
 
 const vnd = (n: number) => Math.round(n).toLocaleString("vi-VN");
 const signed = (n: number | null) => (n == null ? "—" : n ? `${n > 0 ? "+" : ""}${vnd(n)}` : "0");
-const SHEET = { SENT: ["Đã ghi", "green"], FAILED: ["Lỗi", "red"], PENDING: ["Chờ ghi", "yellow"], DISABLED: ["Chưa cấu hình", "gray"] } as const;
+const SHEET = { SENT: ["Đã ghi", "green"], FAILED: ["Lỗi", "red"], PENDING: ["Chờ ghi", "yellow"], DISABLED: ["Chưa cấu hình", "gray"], MANUAL: ["Admin đã sửa – chưa ghi", "yellow"] } as const;
 
 /** cột ẩn / hiện được (Ngày, Cơ sở luôn hiện) */
 const COLS = [

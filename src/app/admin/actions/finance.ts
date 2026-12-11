@@ -289,7 +289,7 @@ async function recountDayCash__(_: FormState, fd: FormData): Promise<FormState> 
     const { CashCount, ShiftClosing } = await import("@/lib/models");
     const { dayClosing } = await import("@/lib/revenue");
     const { recountCash, mismatchText } = await import("@/lib/cashbook");
-    const { recomputeDay, syncDaySheet } = await import("@/lib/day-revenue");
+    const { recomputeDay } = await import("@/lib/day-revenue");
     const list = await ShiftClosing.find({ storeId, workDate: date, "revenue.tm": { $ne: null } });
     const last = dayClosing(list);
     if (!last) return { error: "Ngày này chưa có chốt ca có tiền mặt" };
@@ -306,8 +306,7 @@ async function recountDayCash__(_: FormState, fd: FormData): Promise<FormState> 
     await last.save();
     await CashCount.updateOne({ storeId, date }, { $set: { countedAt: new Date(), countedBy: actor.name } }, { upsert: true });
     await audit(actor, "cash.recount", { type: "ShiftClosing", id: String(last._id) }, { tm: closingTm }, { tm: r.newTm, mismatch: mismatchText(r.diff) || "khớp" });
-    const { wasSynced, changed } = await recomputeDay(last.storeId, date);
-    if (wasSynced && changed) await syncDaySheet(last.storeId, date);
+    await recomputeDay(last.storeId, date, { byAdmin: true }); // không tự ghi sheet – chờ bấm "Ghi lại sheet"
     revalidatePath("/admin/finance", "layout");
     revalidatePath("/admin/closings");
     return { ok: true };

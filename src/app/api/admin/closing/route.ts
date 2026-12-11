@@ -108,7 +108,7 @@ export async function POST(req: Request) {
     ).lean();
     const id = String(saved!._id);
     const telegram = b.sendTelegram ? await deliverClosing(id, b.photos.map(dataUrlToBuffer)) : "DISABLED";
-    const sheet = await afterClosing(store._id, b.workDate, isDayEnd).catch(() => "FAILED" as const);
+    const sheet = await afterClosing(store._id, b.workDate, isDayEnd, { byAdmin: true }).catch(() => "FAILED" as const);
     await audit(actor, prev ? "closing.admin.overwrite" : "closing.admin.create", { type: "ShiftClosing", id }, null, {
       storeId: String(store._id),
       workDate: b.workDate,

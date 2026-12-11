@@ -1,5 +1,6 @@
 import { auth, sheets as sheetsApi } from "@googleapis/sheets";
-import { sheetLayoutOf, sheetRowCells, sheetRowOf, sheetTabName, type Revenue } from "./revenue";
+import { sheetLayoutOf, sheetRowCells, sheetRowOf, sheetTabName, type Revenue, type SheetLayout } from "./revenue";
+import { prevMonth } from "./time";
 
 /*
  * Ghi doanh thu ngày vào Google Sheet của cơ sở bằng SERVICE ACCOUNT
@@ -85,6 +86,7 @@ export async function writeDayRow(cfg: SheetCfg, date: string, r: Revenue, note:
   if (!cfg.revenueSheetId) throw new Error("Cơ sở chưa gắn Google Sheet doanh thu");
   const { tab, row } = dayRange(cfg, date);
   const api = client();
+  await ensureMonthTab(api, cfg, tab, date.slice(0, 7));
   const q = `'${tab.replace(/'/g, "''")}'`;
   // mẫu cột theo cơ sở (Geleximco / cơ sở mới có cột Grab; cơ sở cũ dùng mẫu cũ)
   const cells = sheetRowCells(sheetLayoutOf(cfg), row, r, note);
@@ -96,6 +98,75 @@ export async function writeDayRow(cfg: SheetCfg, date: string, r: Revenue, note:
     },
   });
   return `${q}!${cells[0].range}`;
+}
+
+const daysIn = (month: string) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).getUTCDate();
+const q1 = (tab: string) => `'${tab.replace(/'/g, "''")}'`;
+
+/** Các cột app ghi số (cột công thức giữa không đụng): GRAB_COL B–G + J, LEGACY B–F + I. */
+function inputCols(layout: SheetLayout) {
+  return layout === "LEGACY" ? ["B", "F", "I"] : ["B", "G", "J"];
+}
+
+/**
+ * Chưa có tab của tháng (VD "T12") → tự tạo:
+ *  - Có tab tháng trước (tìm lùi tối đa 12 tháng, ưu tiên tháng đủ số ngày) → nhân bản làm mẫu (giữ tiêu đề, công thức, định dạng),
+ *    xoá số liệu cũ ở các cột app ghi, cột A ghi lại ngày của tháng mới (ô công thức giữ nguyên).
+ *  - Không có tab mẫu → tạo tab trống: dòng tiêu đề + cột ngày theo mẫu cột của cơ sở.
+ */
+export async function ensureMonthTab(api: ReturnType<typeof client>, cfg: SheetCfg, tab: string, month: string) {
+  const id = cfg.revenueSheetId!;
+  const meta = await api.spreadsheets.get({ spreadsheetId: id, fields: "sheets.properties(sheetId,title,index)" });
+  const sheets = (meta.data.sheets ?? []).map((s) => s.properties!).filter(Boolean);
+  if (sheets.some((p) => p.title === tab)) return false;
+  const pattern = cfg.revenueTabPattern || "T{m}";
+  const first = cfg.revenueFirstRow || 3;
+  const layout = sheetLayoutOf(cfg);
+  const need = daysIn(month);
+  const last = first + 30; // dòng ngày 31
+  // tab mẫu: tháng gần nhất đã có, ưu tiên tháng có đủ số ngày (tránh đè dòng tổng ở cuối tháng ngắn)
+  const found: { p: (typeof sheets)[number]; days: number }[] = [];
+  for (let m = prevMonth(month), i = 0; i < 12; m = prevMonth(m), i++) {
+    const name = sheetTabName(pattern, m);
+    if (name === tab) break; // mẫu không có năm → quay về đúng tên tab cần tạo
+    const p = sheets.find((x) => x.title === name);
+    if (p) found.push({ p, days: daysIn(m) });
+  }
+  const tpl = found.find((x) => x.days >= need) ?? found[0];
+  const dateOf = (d: number) => `${d}/${Number(month.slice(5, 7))}/${month.slice(0, 4)}`;
+  if (tpl) {
+    await api.spreadsheets.batchUpdate({
+      spreadsheetId: id,
+      requestBody: { requests: [{ duplicateSheet: { sourceSheetId: tpl.p.sheetId!, insertSheetIndex: (tpl.p.index ?? 0) + 1, newSheetName: tab } }] },
+    });
+    const [c1, c2, note] = inputCols(layout);
+    await api.spreadsheets.values.batchClear({
+      spreadsheetId: id,
+      requestBody: { ranges: [`${q1(tab)}!${c1}${first}:${c2}${last}`, `${q1(tab)}!${note}${first}:${note}${last}`] },
+    });
+    // cột A: ô giá trị (ngày cũ) → ngày tháng mới; ô công thức giữ nguyên; dòng thừa (tháng ngắn hơn mẫu) → để trống
+    const colA = await api.spreadsheets.values.get({ spreadsheetId: id, range: `${q1(tab)}!A${first}:A${first + tpl.days - 1}`, valueRenderOption: "FORMULA" });
+    const cells = colA.data.values ?? [];
+    const data: { range: string; values: unknown[][] }[] = [];
+    for (let d = 1; d <= tpl.days; d++) {
+      const v = cells[d - 1]?.[0];
+      if (v == null || v === "" || (typeof v === "string" && v.startsWith("="))) continue;
+      data.push({ range: `${q1(tab)}!A${first + d - 1}`, values: [[d <= need ? dateOf(d) : ""]] });
+    }
+    if (data.length) await api.spreadsheets.values.batchUpdate({ spreadsheetId: id, requestBody: { valueInputOption: "USER_ENTERED", data } });
+    return true;
+  }
+  await api.spreadsheets.batchUpdate({ spreadsheetId: id, requestBody: { requests: [{ addSheet: { properties: { title: tab } } }] } });
+  const head =
+    layout === "LEGACY"
+      ? ["Ngày", "DT máy", "Tài khoản", "Tiền mặt", "Thu chi", "Shopee + Grab", "", "", "Ghi chú"]
+      : ["Ngày", "DT máy", "Tài khoản", "Tiền mặt", "Thu chi", "Shopee", "Grab", "", "", "Ghi chú"];
+  const data = [
+    ...(first > 1 ? [{ range: `${q1(tab)}!A${first - 1}`, values: [head] }] : []),
+    { range: `${q1(tab)}!A${first}:A${first + need - 1}`, values: Array.from({ length: need }, (_, i) => [dateOf(i + 1)]) },
+  ];
+  await api.spreadsheets.values.batchUpdate({ spreadsheetId: id, requestBody: { valueInputOption: "USER_ENTERED", data } });
+  return true;
 }
 
 /** Kiểm tra quyền + tab của tháng hiện tại (nút "Kiểm tra" ở trang Cơ sở). */

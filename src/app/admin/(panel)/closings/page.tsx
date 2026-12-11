@@ -1,11 +1,10 @@
-import { DatePickButton } from "@/components/DatePickButton";
 import { aiPhotoOn } from "@/lib/ai-photo";
 import { aiAllowed } from "@/lib/ai";
 import { isValidObjectId } from "mongoose";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/guards";
 import { DayRevenue, ShiftClosing, Store, User } from "@/lib/models";
-import { isYmd, localDate, localTime, viDate } from "@/lib/time";
+import { localDate, localMonth, localTime, prevMonth, viDate, viMonth } from "@/lib/time";
 import { telegramConfigured } from "@/lib/telegram";
 import { ActionForm } from "@/components/ActionForm";
 import { AutoFilterForm } from "@/components/AutoFilterForm";
@@ -25,22 +24,28 @@ import { ColsProvider, ColsToggle, FilterExpand } from "./ClosingCols";
 export const dynamic = "force-dynamic";
 
 const vnd = (n?: number | null) => (n == null ? "" : n.toLocaleString("vi-VN"));
-const SHEET = { SENT: ["Đã ghi", "green"], FAILED: ["Lỗi", "red"], PENDING: ["Chưa ghi", "gray"], DISABLED: ["Chưa cấu hình", "gray"] } as const;
-const TG = { SENT: ["Đã gửi", "green"], FAILED: ["Lỗi", "red"], PENDING: ["Đang gửi", "yellow"], DISABLED: ["Chưa cấu hình", "gray"] } as const;
+const SHEET = { SENT: ["Đã ghi", "green"], FAILED: ["Lỗi", "red"], PENDING: ["Chưa ghi", "gray"], DISABLED: ["Chưa cấu hình", "gray"], MANUAL: ["Admin đã sửa – chưa ghi", "yellow"] } as const;
 
-/** Danh sách chốt ca (ảnh) + trạng thái gửi Telegram */
-export default async function ClosingsPage({ searchParams }: { searchParams: Promise<{ store?: string; date?: string; status?: string; nodt?: string; shift?: string }> }) {
+/** Lịch sử chốt ca: mặc định 2 tháng gần nhất (lọc theo tháng), sắp xếp cập nhật mới nhất / ngày chốt mới nhất */
+export default async function ClosingsPage({ searchParams }: { searchParams: Promise<{ store?: string; month?: string; sort?: string; nodt?: string; shift?: string }> }) {
   const admin = await requireAdmin();
   const sp = await searchParams;
   const stores = await Store.find().sort({ name: 1 }).lean();
   const q: Record<string, unknown> = {};
   if (sp.store && isValidObjectId(sp.store)) q.storeId = sp.store; // link sai tham số → bỏ qua lọc (tránh lỗi 500)
-  if (isYmd(sp.date)) q.workDate = sp.date;
-  if (sp.status) q["telegram.status"] = sp.status;
+  // tháng: chọn 1 tháng; trống = 2 tháng gần nhất (tháng này + tháng trước)
+  const thisMonth = localMonth(new Date());
+  const month = /^d{4}-d{2}$/.test(sp.month ?? "") ? sp.month! : "";
+  q.workDate = month ? { $gte: `${month}-01`, $lte: `${month}-31` } : { $gte: `${prevMonth(thisMonth)}-01` };
+  const months: string[] = [];
+  for (let m = thisMonth, i = 0; i < 12; m = prevMonth(m), i++) months.push(m);
+  // mặc định: cập nhật mới nhất (sửa số / chốt lại nổi lên trên); "date" = ngày chốt mới nhất
+  const byDate = sp.sort === "date";
   if (sp.shift && ["Sáng", "Chiều", "Tối"].includes(sp.shift)) q.shiftName = sp.shift;
   if (sp.nodt) Object.assign(q, { "revenue.dt": null, "revenue.tm": { $ne: null } });
   const noDtCount = await ShiftClosing.countDocuments({ "revenue.dt": null, "revenue.tm": { $ne: null }, workDate: { $gte: addDays(localDate(new Date()), -45) } });
-  const list = await ShiftClosing.find(q).sort({ createdAt: -1 }).limit(100).lean();
+  const LIMIT = 500;
+  const list = await ShiftClosing.find(q).sort(byDate ? { workDate: -1, createdAt: -1 } : { updatedAt: -1, createdAt: -1 }).limit(LIMIT).lean();
   const users = new Map((await User.find({ _id: { $in: list.map((c) => c.userId) } }).select("name").lean()).map((u) => [String(u._id), u.name]));
   const storeMap = new Map(stores.map((s) => [String(s._id), s]));
   // trạng thái ghi Google Sheet theo ngày (sheet ghi 1 dòng / ngày, số luỹ kế)
@@ -70,7 +75,7 @@ export default async function ClosingsPage({ searchParams }: { searchParams: Pro
     });
   return (
     <>
-      <PageTitle sub="Mới nhất ở trên. Số chốt ca là LUỸ KẾ (ca Chiều gồm ca Sáng, ca Tối = cả ngày). Doanh thu theo ngày xem ở Tài chính → Doanh thu theo ngày.">Lịch sử chốt ca</PageTitle>
+      <PageTitle sub="Mặc định 2 tháng gần nhất, cập nhật mới nhất ở trên. Số chốt ca là LUỸ KẾ (ca Chiều gồm ca Sáng, ca Tối = cả ngày). Doanh thu theo ngày xem ở Tài chính → Doanh thu theo ngày.">Lịch sử chốt ca</PageTitle>
       {admin.kind === "OWNER" && (
         <Link href="/admin/closings/anomaly" className="inline-flex w-fit items-center gap-1 rounded-xl bg-card px-3 py-1.5 text-sm font-semibold text-accent ring-1 ring-line hover:bg-primary-light">
           ⚠ Bất thường chốt ca &amp; két (AI) →
@@ -101,7 +106,7 @@ export default async function ClosingsPage({ searchParams }: { searchParams: Pro
         </div>
         <FilterExpand
           summary={
-            [sp.shift && `Ca ${sp.shift}`, isYmd(sp.date) && `${sp.date!.slice(8)}/${sp.date!.slice(5, 7)}`, sp.status && `Telegram ${TG[sp.status as keyof typeof TG]?.[0] ?? sp.status}`]
+            [month && `Tháng ${viMonth(month)}`, sp.shift && `Ca ${sp.shift}`, byDate && "Theo ngày chốt"]
               .filter(Boolean)
               .join(" · ") || undefined
           }
@@ -116,13 +121,20 @@ export default async function ClosingsPage({ searchParams }: { searchParams: Pro
               <option value="Tối">Tối</option>
             </Select>
           </Field>
-          <Field label="Ngày"><DatePickButton name="date" value={sp.date || ""} placeholder="Tất cả" clearable weekday /></Field>
-          <Field label="Telegram">
-            <Select name="status" defaultValue={sp.status || ""} className="!w-40">
-              <option value="">Tất cả</option>
-              <option value="SENT">Đã gửi</option>
-              <option value="FAILED">Lỗi</option>
-              <option value="DISABLED">Chưa cấu hình</option>
+          <Field label="Tháng">
+            <Select name="month" defaultValue={month} className="!w-44">
+              <option value="">2 tháng gần nhất</option>
+              {months.map((m) => (
+                <option key={m} value={m}>
+                  Tháng {viMonth(m)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <Field label="Sắp xếp">
+            <Select name="sort" defaultValue={byDate ? "date" : ""} className="!w-48">
+              <option value="">Cập nhật mới nhất</option>
+              <option value="date">Ngày chốt mới nhất</option>
             </Select>
           </Field>
         </AutoFilterForm>
@@ -146,7 +158,6 @@ export default async function ClosingsPage({ searchParams }: { searchParams: Pro
                   <th className="ccol-photo">Ảnh</th>
                   <th className="ccol-rev">Doanh thu</th>
                   <th className="ccol-note">Ghi chú</th>
-                  <th className="ccol-tg">Telegram</th>
                   <th className="ccol-sheet">Google Sheet</th>
                   <th className="ccol-act"></th>
                 </tr>
@@ -156,7 +167,6 @@ export default async function ClosingsPage({ searchParams }: { searchParams: Pro
                   const store = storeMap.get(String(c.storeId));
                   const tz = store?.timezone || "Asia/Ho_Chi_Minh";
                   const created = c.createdAt ? new Date(c.createdAt) : new Date();
-                  const st = TG[(c.telegram?.status ?? "PENDING") as keyof typeof TG];
                   return (
                     <tr key={String(c._id)}>
                       <td className="ccol-mb whitespace-nowrap">
@@ -164,7 +174,7 @@ export default async function ClosingsPage({ searchParams }: { searchParams: Pro
                         <div className="text-xs text-ink/70">(Ca {c.shiftName || c.shiftLabel || "?"})</div>
                       </td>
                       <td className="ccol-time whitespace-nowrap">{viDate(c.workDate)}<div className="text-xs">{localTime(created, tz)}</div></td>
-                      <td className="ccol-emp max-w-36 font-semibold break-words">{c.employeeName || users.get(String(c.userId))}{c.employeePhone && <div className="text-xs font-normal text-ink/60">{c.employeePhone}</div>}{c.addedByAdmin && <div><Badge tone="blue">Nhập bù · {c.addedByAdmin}</Badge></div>}</td>
+                      <td className="ccol-emp max-w-36 font-semibold break-words">{c.employeeName || users.get(String(c.userId))}{c.employeePhone && <div className="text-xs font-normal text-ink/60">{c.employeePhone}</div>}{c.addedByAdmin && <div className="mt-0.5" title={`Nhập bù bởi ${c.addedByAdmin}`}><Badge tone="blue">Nhập bù</Badge></div>}</td>
                       <td className="ccol-store text-xs">{store?.name}{c.distanceM != null && <div className={c.distanceM > (store?.radiusM ?? 100) ? "text-danger" : "text-ink/60"}>cách quán {c.distanceM}m</div>}</td>
                       <td className="ccol-shift text-xs">
                         {c.shiftLabel || "Ngoài ca"} <span className="text-ink/50">(luỹ kế)</span>
@@ -237,11 +247,6 @@ export default async function ClosingsPage({ searchParams }: { searchParams: Pro
                         </details>
                       </td>
                       <td className="ccol-note max-w-56 min-w-32 text-xs">{c.note}</td>
-                      <td className="ccol-tg text-xs">
-                        <Badge tone={st[1]}>{st[0]}</Badge>
-                        {c.telegram?.error && <div className="mt-1 max-w-48 text-danger">{c.telegram.error}</div>}
-                        {c.webhook?.status && <div className="mt-1 text-ink/60">Webhook: {c.webhook.status}</div>}
-                      </td>
                       <td className="ccol-sheet text-xs">
                         {(() => {
                           const day = dayMap.get(`${c.storeId}|${c.workDate}`);
@@ -278,7 +283,7 @@ export default async function ClosingsPage({ searchParams }: { searchParams: Pro
                       <td className="ccol-act">
                         <div className="flex flex-col gap-1">
                           {c.telegram?.status !== "SENT" && (
-                            <ActionForm action={resendClosing} submitLabel="Gửi lại" variant="outline" successText="Đã gửi">
+                            <ActionForm action={resendClosing} submitLabel="Gửi lại Telegram" variant="outline" successText="Đã gửi">
                               <input type="hidden" name="id" value={String(c._id)} />
                             </ActionForm>
                           )}
@@ -300,7 +305,7 @@ export default async function ClosingsPage({ searchParams }: { searchParams: Pro
             </table>
           </div>
         )}
-        <p className="mt-2 text-xs text-ink/60">Hiển thị 100 lượt gần nhất · hôm nay {viDate(localDate(new Date()))}</p>
+        <p className="mt-2 text-xs text-ink/60">{month ? `Tháng ${viMonth(month)}` : "2 tháng gần nhất"} · {list.length >= LIMIT ? `${LIMIT} lượt đầu (chọn tháng / cơ sở để xem hết)` : `${list.length} lượt`} · hôm nay {viDate(localDate(new Date()))}</p>
       </Card>
       </ColsProvider>
     </>

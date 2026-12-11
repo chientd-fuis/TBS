@@ -118,9 +118,11 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
   const monthSlips = splitByMonth(slips, month).within;
   const openReal = actualCash(sumTm(dayRows.before.filter(isTaken)), mv.before);
   const takenTm = sumTm(dayRows.within.filter(isTaken));
-  const realTm = openReal + actualCash(takenTm, mv.within);
-  // chưa lấy: mọi ngày đến hết tháng đang xem (kể cả tháng trước còn sót)
+  // chưa lấy: mọi ngày đến hết tháng đang xem (kể cả tháng trước còn sót) – tiền còn nằm ở các cơ sở
   const notTaken = [...dayRows.before, ...dayRows.within].filter((r) => !isTaken(r));
+  const notTakenTm = sumTm(notTaken);
+  // tiền mặt thực tế = đã lấy & đếm (± phiếu) + tiền chưa lấy còn ở các cơ sở
+  const realTm = openReal + actualCash(takenTm, mv.within) + notTakenTm;
   const nameOf = new Map(
     stores.map((s) => [String(s._id), s.name.replace(/^TBS\s*/i, "")]),
   );
@@ -195,9 +197,13 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
                   <span className="text-ink/70" title="Tiền thực tế đã qua các cửa hàng lấy về và đếm trong tháng (tích ở Đếm tiền)">✓ Đã lấy tháng {mLabel(month)}</span>
                   <b className="tabular-nums text-good">{vnd(takenTm)}</b>
                 </div>
-                <div className="flex items-center justify-between gap-2 text-ink/60">
-                  <span>Chưa lấy ({notTaken.length} ngày)</span>
-                  <span className="tabular-nums">{vnd(notTaken.reduce((s, r) => s + r.tm, 0))}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-ink/70" title="Tiền mặt còn ở các cơ sở (chưa tích ở Đếm tiền) – đã cộng vào số thực tế">+ Chưa lấy ở các cơ sở ({notTaken.length} ngày)</span>
+                  <b className="tabular-nums text-warn">{vnd(notTakenTm)}</b>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-line pt-1">
+                  <span className="font-semibold">= Tiền mặt thực tế</span>
+                  <b className="tabular-nums">{vnd(realTm)}</b>
                 </div>
                 {owner && (
                 <Link href={`/admin/finance/cashbook/count?month=${month}`} className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-card px-2.5 py-1 font-semibold text-accent ring-1 ring-line-strong hover:bg-primary-light">
@@ -473,7 +479,7 @@ function FundBox({
       >
         {vnd(side.balance)}
         {sub != null && (
-          <span className="ml-2 align-baseline text-sm font-semibold text-ink/45" title="Thực tế đang cầm: tiền mặt các ngày đã lấy & đếm − đã rút + vốn đã lấy">
+          <span className="ml-2 align-baseline text-sm font-semibold text-ink/45" title="Tiền mặt thực tế: các ngày đã lấy & đếm + tiền chưa lấy còn ở các cơ sở − đã rút + vốn đã lấy ∓ nộp / rút TK">
             {vnd(sub)}
           </span>
         )}

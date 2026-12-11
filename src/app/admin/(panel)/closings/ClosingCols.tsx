@@ -20,7 +20,6 @@ export const CLOSING_COLS = [
   { k: "photo", label: "Ảnh" },
   { k: "rev", label: "Doanh thu" },
   { k: "note", label: "Ghi chú" },
-  { k: "tg", label: "Telegram" },
   { k: "sheet", label: "Google Sheet" },
   { k: "act", label: "Thao tác" },
 ] as const;

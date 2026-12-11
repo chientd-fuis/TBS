@@ -62,14 +62,14 @@ async function syncDayRevenue__(_: FormState, fd: FormData): Promise<FormState> 
   }
 }
 
-/** Admin sửa số liệu doanh thu của 1 lượt chốt ca → cộng lại ngày (ngày đã ghi sheet thì ghi lại). */
+/** Admin sửa số liệu doanh thu của 1 lượt chốt ca → cộng lại ngày. Không tự ghi sheet – chờ bấm "Ghi lại sheet". */
 async function editClosingRevenue__(_: FormState, fd: FormData): Promise<FormState> {
   try {
     const admin = await assertPerm("closing.edit");
     const id = str(fd.get("id"));
     const { ShiftClosing } = await import("@/lib/models");
     const { evalMoneyExpr, REVENUE_KEYS } = await import("@/lib/revenue");
-    const { recomputeDay, syncDaySheet } = await import("@/lib/day-revenue");
+    const { recomputeDay } = await import("@/lib/day-revenue");
     const c = await ShiftClosing.findById(id);
     if (!c) return { error: "Không tìm thấy lượt chốt ca" };
     const before = c.toObject().revenue;
@@ -91,8 +91,7 @@ async function editClosingRevenue__(_: FormState, fd: FormData): Promise<FormSta
     c.set({ revenue, revenueInput, revenueEditedBy: adminActor(admin).name, revenueEditedByOwner: admin.kind === "OWNER", ...(ket && !ketKept ? { cashFloat: 0 } : {}) });
     await c.save();
     await audit(adminActor(admin), "closing.revenue.edit", { type: "ShiftClosing", id }, before, revenue);
-    const { wasSynced, changed } = await recomputeDay(c.storeId, c.workDate);
-    if (wasSynced && changed) await syncDaySheet(c.storeId, c.workDate);
+    await recomputeDay(c.storeId, c.workDate, { byAdmin: true });
     revalidatePath("/admin/closings");
     revalidatePath("/admin/finance", "layout");
     return { ok: true };
@@ -110,7 +109,7 @@ async function testRevenueSheet__(_: FormState, fd: FormData): Promise<FormState
     const { checkSheet } = await import("@/lib/sheets");
     const { localMonth } = await import("@/lib/time");
     const r = await checkSheet(store, localMonth(new Date(), store.timezone || undefined));
-    if (!r.hasTab) return { error: `Kết nối được file "${r.title}" nhưng chưa có tab "${r.tab}" (đang có: ${r.tabs.join(", ")})` };
+    if (!r.hasTab) return { error: `Kết nối được file "${r.title}" nhưng chưa có tab "${r.tab}" (đang có: ${r.tabs.join(", ")}) – lần ghi sheet đầu tiên của tháng app sẽ tự tạo tab này theo tab tháng trước` };
     return { ok: true };
   } catch (e) {
     const msg = (e as Error).message;
@@ -120,20 +119,19 @@ async function testRevenueSheet__(_: FormState, fd: FormData): Promise<FormState
   }
 }
 
-/** Xoá hẳn 1 lượt chốt ca → cộng lại doanh thu ngày (ngày đã ghi sheet thì ghi lại số mới). */
+/** Xoá hẳn 1 lượt chốt ca → cộng lại doanh thu ngày. Không tự ghi sheet – chờ bấm "Ghi lại sheet". */
 async function deleteClosing__(_: FormState, fd: FormData): Promise<FormState> {
   try {
     const admin = await assertPerm("closing.edit");
     const id = str(fd.get("id"));
     const { ShiftClosing, DayRevenue } = await import("@/lib/models");
-    const { recomputeDay, syncDaySheet } = await import("@/lib/day-revenue");
+    const { recomputeDay } = await import("@/lib/day-revenue");
     const c = await ShiftClosing.findById(id).lean();
     if (!c) return { error: "Không tìm thấy lượt chốt ca" };
     await ShiftClosing.deleteOne({ _id: id });
     await audit(adminActor(admin), "closing.delete", { type: "ShiftClosing", id }, c, null);
-    const { day, wasSynced, changed } = await recomputeDay(c.storeId, c.workDate);
-    if (wasSynced && changed) await syncDaySheet(c.storeId, c.workDate);
-    else if (!day.closings && !wasSynced) await DayRevenue.deleteOne({ _id: day._id }); // ngày không còn lượt chốt nào
+    const { day, wasSynced } = await recomputeDay(c.storeId, c.workDate, { byAdmin: true });
+    if (!day.closings && !wasSynced) await DayRevenue.deleteOne({ _id: day._id }); // ngày không còn lượt chốt nào
     revalidatePath("/admin/closings");
     revalidatePath("/admin/finance", "layout");
     return { ok: true };

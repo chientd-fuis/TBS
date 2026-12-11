@@ -21,8 +21,11 @@ export const DAY_CALC_VERSION = 2;
  * Doanh thu 1 ngày từ các lượt chốt ca. Chốt ca là số LUỸ KẾ (ca Chiều gồm ca Sáng, ca Tối = cả ngày)
  * → doanh thu ngày = lượt chốt ca muộn nhất (Tối; chưa chốt Tối thì ca gần nhất). Số đổi so với lần đã ghi sheet → chờ ghi lại.
  */
-/** quiet: dữ liệu import tháng cũ → không tạo yêu cầu bù doanh thu / cảnh báo đơn chưa thanh toán, không ghi ngược lên sheet */
-export async function recomputeDay(storeId: Id, date: string, opts: { quiet?: boolean } = {}) {
+/**
+ * quiet: dữ liệu import tháng cũ → không tạo yêu cầu bù doanh thu / cảnh báo đơn chưa thanh toán, không ghi ngược lên sheet.
+ * byAdmin: admin sửa / nhập bù / xoá / import → số đổi thì đánh dấu MANUAL (chờ admin bấm "Ghi lại sheet"), cron KHÔNG tự ghi.
+ */
+export async function recomputeDay(storeId: Id, date: string, opts: { quiet?: boolean; byAdmin?: boolean } = {}) {
   await connectDB();
   const list = await ShiftClosing.find({ storeId, workDate: date, "revenue.tm": { $ne: null } })
     .sort({ createdAt: 1 })
@@ -60,7 +63,13 @@ export async function recomputeDay(storeId: Id, date: string, opts: { quiet?: bo
         note,
         // ngày mới → chờ ghi sheet; đã ghi (SENT) mà số đổi → ghi lại.
         // Không dùng $setOnInsert cho cùng path: $set + $setOnInsert "sheet.status" → MongoDB báo conflict, cả lệnh fail
-        ...(opts.quiet ? { "sheet.status": "SENT", "sheet.range": "(import từ Google Sheet)" } : !prev || (changed && prev.sheet?.status === "SENT") ? { "sheet.status": "PENDING" } : {}),
+        ...(opts.quiet
+          ? { "sheet.status": "SENT", "sheet.range": "(import từ Google Sheet)" }
+          : opts.byAdmin
+            ? !prev || changed
+              ? { "sheet.status": "MANUAL" }
+              : {}
+            : !prev || (changed && prev.sheet?.status === "SENT") ? { "sheet.status": "PENDING" } : {}),
       },
     },
     { upsert: true, returnDocument: "after" },
@@ -80,7 +89,7 @@ function friendly(e: unknown) {
   if (/DECODER routines|unsupported|PEM|private key|invalid_grant/i.test(msg))
     return "Private key của service account sai định dạng – dán lại theo hướng dẫn (nên dùng GOOGLE_SA_JSON)";
   if (/does not have permission|PERMISSION_DENIED|403/i.test(msg)) return "Service account chưa được share quyền chỉnh sửa file sheet";
-  if (/Unable to parse range/i.test(msg)) return "Không có tab tháng này trong sheet (VD tab T11) – hãy tạo tab theo mẫu";
+  if (/Unable to parse range/i.test(msg)) return "Không ghi được vào tab tháng này (VD tab T11) – kiểm tra tab trong sheet";
   if (/Requested entity was not found|404/i.test(msg)) return "Không tìm thấy file Google Sheet – kiểm tra link";
   return msg.slice(0, 300);
 }
@@ -109,11 +118,13 @@ export async function syncDaySheet(storeId: Id, date: string) {
   return day.sheet!.status as "SENT" | "FAILED";
 }
 
-/** Sau mỗi lượt chốt ca: cộng lại ngày; ghi sheet nếu là ca cuối ngày, hoặc ngày đã ghi trước đó (cập nhật số mới). */
-/** Sau mỗi lượt chốt: lưu DB (tính lại doanh thu ngày). CHỈ ca Tối mới ghi Google Sheet; ca Sáng/Chiều chỉ báo nhóm + lưu DB. */
-export async function afterClosing(storeId: Id, date: string, isDayEnd: boolean) {
-  await recomputeDay(storeId, date);
-  if (isDayEnd) return syncDaySheet(storeId, date);
+/**
+ * Sau mỗi lượt chốt: lưu DB (tính lại doanh thu ngày). Nhân viên chốt ca Tối → tự ghi Google Sheet; ca Sáng/Chiều chỉ lưu DB.
+ * Admin nhập bù (byAdmin) → không tự ghi, chờ admin bấm "Ghi lại sheet".
+ */
+export async function afterClosing(storeId: Id, date: string, isDayEnd: boolean, opts: { byAdmin?: boolean } = {}) {
+  await recomputeDay(storeId, date, opts);
+  if (isDayEnd && !opts.byAdmin) return syncDaySheet(storeId, date);
   return null;
 }
 
