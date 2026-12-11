@@ -7,6 +7,11 @@ import { cn } from "@/lib/format";
 import { diffTone } from "@/lib/revenue";
 import { syncDayRevenue } from "@/app/admin/actions/closing";
 import { setRevenuePickup } from "@/app/admin/actions/revenue";
+import ClosingPopup, { type ClosingPopupData } from "../../closings/ClosingPopup";
+
+const WD = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+/** "2026-11-03" → "03/11 (T3)" – giống nhãn ngày các dòng doanh thu */
+const dayLabelOf = (d: string) => `${d.slice(8)}/${d.slice(5, 7)} (${WD[new Date(`${d}T00:00:00Z`).getUTCDay()]})`;
 
 type Fig = { tk: number; tm: number; sg: number; ket: number; thu: number; dtm: number | null; diff: number | null };
 export type DayRow = Fig & {
@@ -51,6 +56,8 @@ export default function DailyRevenueTable({
   canEdit = false,
   hideable = false,
   pickups,
+  missing = [],
+  popup,
 }: {
   rows: DayRow[];
   today: string;
@@ -58,8 +65,16 @@ export default function DailyRevenueTable({
   hideable?: boolean;
   /** chỉ menu Doanh thu: ô tick "đã lấy doanh thu" (chưa đếm) đầu dòng → dòng tô vàng. key = `${date}|${storeId}` */
   pickups?: Record<string, { by: string; at: string }>;
+  /** ngày cơ sở không chốt ca nào → dòng đỏ, bấm → popup chốt ca bù (popup = dữ liệu form) */
+  missing?: { key: string; date: string; storeId: string; storeName: string }[];
+  popup?: ClosingPopupData;
 }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const [fix, setFix] = useState<{ storeId: string; date: string } | null>(null);
+  // dòng doanh thu + dòng "chưa chốt ca", mới nhất ở trên
+  const items = [...rows.map((r) => ({ kind: "row" as const, r, date: r.date, store: r.storeName })), ...missing.map((m) => ({ kind: "miss" as const, m, date: m.date, store: m.storeName }))].sort(
+    (a, b) => b.date.localeCompare(a.date) || a.store.localeCompare(b.store),
+  );
   const [picked, setPicked] = useState(pickups ?? {});
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [pickErr, setPickErr] = useState("");
@@ -144,7 +159,7 @@ export default function DailyRevenueTable({
     (a, r) => ({ tk: a.tk + r.tk, tm: a.tm + r.tm, sg: a.sg + r.sg, ket: a.ket + r.ket, thu: a.thu + r.thu, dtm: a.dtm + (r.dtm ?? 0), diff: a.diff + (r.diff ?? 0) }),
     { tk: 0, tm: 0, sg: 0, ket: 0, thu: 0, dtm: 0, diff: 0 },
   );
-  if (!rows.length) return <p className="py-6 text-center text-sm text-ink/50">Chưa có chốt ca trong tháng này.</p>;
+  if (!rows.length && !missing.length) return <p className="py-6 text-center text-sm text-ink/50">Chưa có chốt ca trong tháng này.</p>;
   // bảng rộng chỉ khi hiện nhiều cột (điện thoại ẩn bớt → không phải kéo ngang)
   const minW = !hideable ? "min-w-[860px]" : hidden ? (visible >= 6 ? "min-w-[860px]" : "") : "md:min-w-[860px]";
   return (
@@ -183,6 +198,13 @@ export default function DailyRevenueTable({
         </p>
       )}
       {pickErr && <p className="text-xs text-danger">{pickErr}</p>}
+      {missing.length > 0 && (
+        <p className="flex flex-wrap items-center gap-2 text-xs text-ink/60">
+          <span className="inline-block h-3 w-5 rounded bg-bad-bg ring-1 ring-danger/40" /> Dòng đỏ = ngày chưa chốt ca nào ({missing.length} ngày)
+          {popup ? " – bấm vào dòng để chốt ca bù." : "."}
+        </p>
+      )}
+      {fix && popup && <ClosingPopup data={popup} storeId={fix.storeId} date={fix.date} onClose={() => setFix(null)} />}
     <div className="overflow-x-auto">
       <table className={cn("w-full text-sm", minW)}>
         <thead>
@@ -201,7 +223,26 @@ export default function DailyRevenueTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map((r) => {
+          {items.map((it) => {
+            if (it.kind === "miss") {
+              const m = it.m;
+              return (
+                <tr
+                  key={m.key}
+                  onClick={() => popup && setFix({ storeId: m.storeId, date: m.date })}
+                  className={cn("border-b border-line bg-bad-bg", popup && "cursor-pointer hover:bg-bad-bg/70")}
+                  title={popup ? "Bấm để chốt ca bù" : undefined}
+                >
+                  {pickable && <td />}
+                  <td className="py-2 font-semibold whitespace-nowrap text-danger">{dayLabelOf(m.date)}</td>
+                  <td className="pr-2 text-danger">{m.storeName}</td>
+                  <td colSpan={Math.max(1, visible)} className="text-sm font-semibold text-danger">
+                    ⚠ Chưa chốt ca{popup ? " – bấm để chốt bù" : ""}
+                  </td>
+                </tr>
+              );
+            }
+            const r = it.r;
             const isOpen = open.has(r.key);
             return (
               <Fragment key={r.key}>

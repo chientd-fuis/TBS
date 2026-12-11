@@ -10,12 +10,14 @@ import { ActionForm } from "@/components/ActionForm";
 import Modal from "@/components/Modal";
 import { Field, Input } from "@/components/ui";
 import { dayVi } from "@/lib/goods";
-import { localMonth, viDateTime } from "@/lib/time";
+import { localDate, localMonth, viDateTime } from "@/lib/time";
 import { AutoFilterForm } from "@/components/AutoFilterForm";
 import { MonthPicker } from "@/components/MonthPicker";
 import { Card, Select } from "@/components/ui";
 import CountCheck from "./CountCheck";
 import CountColumns from "./CountColumns";
+import { MissingClosingRow } from "../../../closings/ClosingPopup";
+import { closingPopupData, missingClosingDays } from "@/lib/closing-missing";
 
 export const dynamic = "force-dynamic";
 const vnd = (n: number | null | undefined) => (n == null ? "—" : Math.round(n).toLocaleString("vi-VN"));
@@ -38,7 +40,7 @@ export default async function CashCountPage({ searchParams }: { searchParams: Pr
   const sq = storeId ? { storeId } : {};
   const dateQ = { $gte: `${month}-01`, $lte: `${month}-31` };
   const [stores, closings, counts, picks] = await Promise.all([
-    Store.find().select("name").sort({ name: 1 }).lean(),
+    Store.find().select("name active").sort({ name: 1 }).lean(),
     ShiftClosing.find({ ...sq, workDate: dateQ, "revenue.tm": { $ne: null }, "imported.noCashbook": { $ne: true } })
       .select("storeId workDate shiftName createdAt revenue cashMismatch")
       .lean(),
@@ -57,6 +59,19 @@ export default async function CashCountPage({ searchParams }: { searchParams: Pr
     .map((r) => ({ ...r, count: countOf.get(`${r.storeId}|${r.date}`), mis: misOf.get(`${r.storeId}|${r.date}`) ?? 0 }))
     .sort((a, b) => b.date.localeCompare(a.date) || (nameOf.get(a.storeId) ?? "").localeCompare(nameOf.get(b.storeId) ?? ""));
   const rows = allRows.filter((r) => (st === "yes" ? r.count : st === "no" ? !r.count : true));
+  // ngày chưa chốt ca nào (cơ sở đang hoạt động) → dòng đỏ, bấm → popup chốt ca bù. Lọc "Đã đếm" thì không hiện.
+  const liveStores = stores.filter((s) => s.active !== false && (!storeId || String(s._id) === storeId));
+  const [missing, popupBase] = await Promise.all([
+    st === "yes" ? Promise.resolve([]) : missingClosingDays(month, liveStores),
+    closingPopupData(liveStores.map((s) => String(s._id)), `admin:${admin.accountId ?? "owner"}`),
+  ]);
+  const popup = { ...popupBase, today: localDate(new Date()) };
+  type Item = { kind: "row"; r: (typeof rows)[number] } | { kind: "miss"; m: (typeof missing)[number] };
+  const items: Item[] = [...rows.map((r) => ({ kind: "row" as const, r })), ...missing.map((m) => ({ kind: "miss" as const, m }))].sort((a, b) => {
+    const [da, sa] = a.kind === "row" ? [a.r.date, a.r.storeId] : [a.m.date, a.m.storeId];
+    const [db, sb] = b.kind === "row" ? [b.r.date, b.r.storeId] : [b.m.date, b.m.storeId];
+    return db.localeCompare(da) || (nameOf.get(sa) ?? "").localeCompare(nameOf.get(sb) ?? "");
+  });
   const sumTm = (xs: typeof allRows) => xs.reduce((s, r) => s + r.tm, 0);
   const done = allRows.filter((r) => r.count);
 
@@ -67,7 +82,7 @@ export default async function CashCountPage({ searchParams }: { searchParams: Pr
       </Link>
       <Card title="🧮 Đếm tiền">
         <p className="mb-3 text-xs text-ink/60">
-          Đi qua cửa hàng lấy tiền mặt về đếm xong thì tích ngày đó. Tổng tiền mặt các ngày đã tích = <b>“Thực tế đã lấy”</b> ở ô Tiền mặt của sổ quỹ.
+          Đi qua cửa hàng lấy tiền mặt về đếm xong thì tích ngày đó. Tổng tiền mặt các ngày đã tích = <b>“Thực tế đã lấy”</b> ở ô Tiền mặt của sổ quỹ. <b className="text-danger">Dòng đỏ</b> = ngày chưa chốt ca nào – bấm để chốt ca bù (mặc định ca Tối).
           Sau ngày: <b className="font-black text-secondary">✓</b> xanh = đã lấy doanh thu (tích ở menu Doanh thu) nhưng có thể chưa đếm ·{" "}
           <b className="font-black text-danger">✗</b> đỏ = chưa lấy.
           Tiền mặt ở đây là số chốt ca cuối ngày (đã trừ chi phí két), khớp với menu Doanh thu. Phiếu nộp / rút tài khoản không trừ vào từng ngày mà chỉ tính vào tổng Sổ quỹ.
@@ -106,7 +121,7 @@ export default async function CashCountPage({ searchParams }: { searchParams: Pr
           </div>
         </div>
         <CountColumns>
-          {!rows.length ? (
+          {!items.length ? (
             <p className="mt-3 text-sm text-ink/50">Không có ngày nào.</p>
           ) : (
             <div className="mt-3 overflow-x-auto">
@@ -124,7 +139,17 @@ export default async function CashCountPage({ searchParams }: { searchParams: Pr
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r) => (
+                  {items.map((it) => it.kind === "miss" ? (
+                    <MissingClosingRow
+                      key={it.m.key}
+                      data={popup}
+                      storeId={it.m.storeId}
+                      date={it.m.date}
+                      label={dayVi(it.m.date)}
+                      sub={storeId ? undefined : it.m.storeName}
+                      rest={6}
+                    />
+                  ) : (({ r }) => (
                     <tr key={`${r.storeId}|${r.date}`} className={r.count ? "bg-secondary/5" : ""}>
                       <td className="whitespace-nowrap">
                         {dayVi(r.date)}
@@ -183,7 +208,7 @@ export default async function CashCountPage({ searchParams }: { searchParams: Pr
                         )}
                       </td>
                     </tr>
-                  ))}
+                  ))(it))}
                 </tbody>
               </table>
             </div>

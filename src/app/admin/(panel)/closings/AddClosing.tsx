@@ -43,13 +43,30 @@ async function fileToJpeg(file: File, maxSide = 1600): Promise<string> {
  * Admin nhập bù chốt ca còn thiếu: chọn cơ sở / ngày / ca → tải ảnh tờ chốt ca → AI đọc số → kiểm tra → lưu.
  * existing: "storeId|YYYY-MM-DD" → các ca đã chốt.
  */
-export default function AddClosing({ stores, existing, today, ocrEnabled }: { stores: StoreOpt[]; existing: Record<string, string[]>; today: string; ocrEnabled: boolean }) {
+export default function AddClosing({
+  stores,
+  existing,
+  today,
+  ocrEnabled,
+  preset,
+  onClose,
+  onSaved,
+}: {
+  stores: StoreOpt[];
+  existing: Record<string, string[]>;
+  today: string;
+  ocrEnabled: boolean;
+  /** mở sẵn form cho cơ sở + ngày này (popup chốt ca bù ở Doanh thu / Đếm tiền) */
+  preset?: { storeId: string; date: string };
+  onClose?: () => void;
+  onSaved?: () => void;
+}) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [open, setOpen] = useState(false);
-  const [storeId, setStoreId] = useState(stores[0]?.id ?? "");
+  const [open, setOpen] = useState(!!preset);
+  const [storeId, setStoreId] = useState(preset?.storeId ?? stores[0]?.id ?? "");
   const store = stores.find((s) => s.id === storeId);
-  const [date, setDate] = useState(store?.missing[0] ?? today);
+  const [date, setDate] = useState(preset?.date ?? store?.missing[0] ?? today);
   const [shift, setShift] = useState<"S" | "C" | "T">("T");
   const [userId, setUserId] = useState("");
   const [photos, setPhotos] = useState<string[]>([]);
@@ -151,6 +168,7 @@ export default function AddClosing({ stores, existing, today, ocrEnabled }: { st
     setMsg({ tone: j.telegram === "FAILED" || j.sheet === "FAILED" ? "orange" : "green", text: `${j.updated ? "Đã ghi đè" : "Đã thêm"} chốt ca ${shiftName} ${dm(date)} – ${tg}${sh}.` });
     reset();
     router.refresh();
+    onSaved?.();
   }
 
   if (!open)
@@ -166,7 +184,7 @@ export default function AddClosing({ stores, existing, today, ocrEnabled }: { st
     <div className="space-y-3 rounded-2xl border border-ink/10 bg-card p-4">
       <div className="flex items-center justify-between">
         <b>Nhập bù chốt ca</b>
-        <button type="button" className="flex items-center gap-1 text-xs text-ink/60 hover:text-danger" onClick={() => (setOpen(false), reset(false), setMsg(null))}>
+        <button type="button" className="flex items-center gap-1 text-xs text-ink/60 hover:text-danger" onClick={() => (onClose ? onClose() : (setOpen(false), reset(false), setMsg(null)))}>
           <X size={14} /> Đóng
         </button>
       </div>

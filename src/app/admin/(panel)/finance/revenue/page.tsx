@@ -3,6 +3,7 @@ import { requirePerm } from "@/lib/guards";
 import { connectDB } from "@/lib/db";
 import { Store } from "@/lib/models";
 import { loadDailyRevenueRows } from "@/lib/daily-revenue-rows";
+import { closingPopupData, missingClosingDays } from "@/lib/closing-missing";
 import { localDate, localMonth } from "@/lib/time";
 import { MonthPicker } from "@/components/MonthPicker";
 import { Card } from "@/components/ui";
@@ -36,7 +37,11 @@ export default async function DailyRevenuePage({
     : stores;
   const owner = admin.kind === "OWNER";
   // dòng bảng dùng chung với menu Doanh thu (lib/daily-revenue-rows) → 2 nơi luôn khớp số
-  const { rows } = await loadDailyRevenueRows({ month, stores, shown });
+  const [{ rows }, missing, popup] = await Promise.all([
+    loadDailyRevenueRows({ month, stores, shown }),
+    missingClosingDays(month, shown),
+    closingPopupData(shown.map((s) => String(s._id)), `admin:${admin.accountId ?? "owner"}`),
+  ]);
 
   // tổng hợp theo cơ sở
   const sumOf = (rs: DayRow[]) => ({
@@ -150,6 +155,8 @@ export default async function DailyRevenuePage({
           rows={rows}
           today={today}
           canEdit={admin.kind === "OWNER"}
+          missing={missing}
+          popup={{ ...popup, today }}
         />
       </Card>
     </div>

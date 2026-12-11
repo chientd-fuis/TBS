@@ -3,6 +3,7 @@ import { requirePerm } from "@/lib/guards";
 import { connectDB } from "@/lib/db";
 import { RevenuePickup, Store } from "@/lib/models";
 import { loadDailyRevenueRows } from "@/lib/daily-revenue-rows";
+import { closingPopupData, missingClosingDays } from "@/lib/closing-missing";
 import { localDate, localMonth } from "@/lib/time";
 import { cn } from "@/lib/format";
 import { MonthPicker } from "@/components/MonthPicker";
@@ -23,9 +24,11 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
   const stores = await Store.find({ active: { $ne: false } }).sort({ createdAt: 1 }).lean();
   const shown = sp.store ? stores.filter((s) => String(s._id) === sp.store) : stores;
   const owner = admin.kind === "OWNER";
-  const [{ rows }, picks] = await Promise.all([
+  const [{ rows }, picks, missing, popup] = await Promise.all([
     loadDailyRevenueRows({ month, stores, shown }),
     RevenuePickup.find({ month, storeId: { $in: shown.map((s) => s._id) } }).lean(),
+    missingClosingDays(month, shown),
+    closingPopupData(shown.map((s) => String(s._id)), `admin:${admin.accountId ?? "owner"}`),
   ]);
   // đã lấy doanh thu (chưa đếm) – key giống dòng bảng: `${date}|${storeId}`
   const pickups = Object.fromEntries(picks.map((p) => [`${p.date}|${p.storeId}`, { by: p.by ?? "", at: (p.createdAt ?? new Date()).toISOString() }]));
@@ -55,7 +58,15 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
           Chốt ca là số <b>luỹ kế</b>: ca Chiều đã gồm ca Sáng, ca Tối = cả ngày. Doanh thu thật = TK + TM + Shopee/Grab + Két; Âm/Dương = DT thật − DT máy: <b>âm = thiếu tiền</b> (ra đơn thừa chưa huỷ, thu thiếu, mất tiền, thối sai…), <b>dương = thừa tiền</b> (bán chưa ra đơn, cọc, khách trả nợ…). Doanh thu
           ngày = số chốt ca <b>Tối</b> (chưa chốt Tối → tạm tính theo ca chốt gần nhất).
         </p>
-        <DailyRevenueTable rows={rows} today={localDate(new Date())} canEdit={owner} hideable pickups={pickups} />
+        <DailyRevenueTable
+          rows={rows}
+          today={localDate(new Date())}
+          canEdit={owner}
+          hideable
+          pickups={pickups}
+          missing={missing}
+          popup={{ ...popup, today: localDate(new Date()) }}
+        />
       </Card>
     </>
   );
