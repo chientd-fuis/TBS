@@ -24,7 +24,7 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
   const shown = sp.store ? stores.filter((s) => String(s._id) === sp.store) : stores;
   const owner = admin.kind === "OWNER";
   const [{ rows }, picks] = await Promise.all([
-    loadDailyRevenueRows({ month, stores, shown, owner }),
+    loadDailyRevenueRows({ month, stores, shown }),
     RevenuePickup.find({ month, storeId: { $in: shown.map((s) => s._id) } }).lean(),
   ]);
   // đã lấy doanh thu (chưa đếm) – key giống dòng bảng: `${date}|${storeId}`

@@ -1,4 +1,4 @@
-import { CashTransfer, DayRevenue, ShiftClosing } from "./models";
+import { DayRevenue, ShiftClosing } from "./models";
 import { closingSum, dayRevenueFromClosings, revenueDiff, shiftDeltas, type Revenue } from "./revenue";
 import { localTime, monthRange, weekdayVi } from "./time";
 import type { DayRow } from "@/app/admin/(panel)/finance/revenue/DailyRevenueTable";
@@ -14,21 +14,17 @@ export function dayLabel(date: string) {
 /**
  * Dòng bảng "Doanh thu theo ngày" (chốt ca luỹ kế) – dùng chung cho Tài chính → Doanh thu theo ngày và menu Doanh thu.
  * Doanh thu ngày = số chốt ca TỐI (chưa chốt Tối → tạm tính theo ca chốt gần nhất).
- * owner = false: phiếu nộp / rút cộng thẳng vào TK / TM của ngày ghi phiếu (admin khác chỉ thấy số SAU CÙNG).
+ * Luôn là số chốt ca gốc – phiếu sổ quỹ (nộp / rút, rút lãi, vốn) không bao giờ làm đổi doanh thu.
  */
-export async function loadDailyRevenueRows(opts: { month: string; stores: StoreLite[]; shown: StoreLite[]; owner: boolean }) {
-  const { month, stores, shown, owner } = opts;
+export async function loadDailyRevenueRows(opts: { month: string; stores: StoreLite[]; shown: StoreLite[] }) {
+  const { month, stores, shown } = opts;
   const { first, last } = monthRange(month);
   const ids = shown.map((s) => s._id);
-  const [closings, days, transfers] = await Promise.all([
+  const [closings, days] = await Promise.all([
     ShiftClosing.find({ workDate: { $gte: first, $lte: last }, storeId: { $in: ids }, "revenue.tm": { $ne: null } })
       .select("storeId workDate shiftName employeeName createdAt revenue staffTotal")
       .lean(),
     DayRevenue.find({ date: { $gte: first, $lte: last }, storeId: { $in: ids } }).select("storeId date sheet").lean(),
-    // phiếu nộp TM → TK / rút TK → TM của cơ sở trong tháng (phiếu rút lãi / bổ sung vốn ở trang Sổ quỹ không tính ở đây)
-    CashTransfer.find({ month, storeId: { $in: ids }, kind: { $in: ["DEPOSIT", "WITHDRAW"] } })
-      .sort({ date: -1, createdAt: -1 })
-      .lean(),
   ]);
   const tzOf = new Map(stores.map((s) => [String(s._id), s.timezone || "Asia/Ho_Chi_Minh"]));
   const nameOf = new Map(stores.map((s) => [String(s._id), s.name.replace(/^TBS\s*/i, "")]));
@@ -84,17 +80,5 @@ export async function loadDailyRevenueRows(opts: { month: string; stores: StoreL
   });
   rows.sort((a, b) => b.date.localeCompare(a.date) || a.storeName.localeCompare(b.storeName));
 
-  // Admin khác (quyền xem) chỉ thấy số SAU CÙNG: phiếu nộp / rút cộng thẳng vào TK / TM của ngày ghi phiếu.
-  // Admin Tổng thấy số ban đầu theo chốt ca.
-  if (!owner) {
-    for (const t of transfers) {
-      const r = rows.find((x) => x.date === t.date && x.storeId === String(t.storeId));
-      if (r) {
-        const net = t.kind === "DEPOSIT" ? t.amount : -t.amount; // TK tăng bao nhiêu
-        r.tk += net;
-        r.tm -= net;
-      }
-    }
-  }
-  return { rows, transfers, nameOf };
+  return { rows, nameOf };
 }

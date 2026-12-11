@@ -11,7 +11,6 @@ import { dayRevenueFromClosings } from "@/lib/revenue";
 import {
   CASH_KINDS,
   actualCash,
-  applyDayTransfers,
   cashKindOf,
   appPayout,
   monthCashbook,
@@ -91,28 +90,28 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
     }),
     (d) => localDate(d),
   );
-  // Phiếu nộp TM → TK / rút TK → TM (Admin Tổng ghi ở Doanh thu theo ngày) KHÔNG phải phiếu sổ quỹ:
-  // chỉ đổi doanh thu tiền mặt / tài khoản → gộp vào dòng doanh thu, không liệt kê ở đây.
+  // Doanh thu / chốt ca KHÔNG bao giờ đổi theo phiếu. Mọi phiếu chỉ cộng / trừ vào tổng sổ quỹ:
+  //  - Nộp TM → TK / Rút TK → TM: phiếu công khai – admin xem được sổ quỹ đều thấy lịch sử.
+  //  - Rút lãi / Bổ sung vốn: chỉ Admin Tổng thấy lịch sử.
   const moves = all.filter((t) => t.kind === "TAKE" || t.kind === "ADD");
-  const shift = all.filter((t) => t.kind === "DEPOSIT" || t.kind === "WITHDRAW").map((t) => ({ date: t.date, n: t.kind === "DEPOSIT" ? t.amount : -t.amount }));
+  const slips = all.filter((t) => t.kind === "DEPOSIT" || t.kind === "WITHDRAW");
   const feeOf = new Map(stores.map((s) => [String(s._id), s]));
   const fund = monthCashbook({
     month,
-    revenue: [
-      // Grab / Shopee: hãng trừ phí sàn rồi chuyển về tài khoản
-      ...dayRevenueFromClosings(closings).map((r) => ({ ...r, app: appPayout(r.grab, r.shopee, { grab: feeOf.get(r.storeId)?.grabFeePct, shopee: feeOf.get(r.storeId)?.shopeeFeePct }) })),
-      ...shift.map((t) => ({ date: t.date, tk: t.n, tm: -t.n }))],
+    // Grab / Shopee: hãng trừ phí sàn rồi chuyển về tài khoản
+    revenue: dayRevenueFromClosings(closings).map((r) => ({ ...r, app: appPayout(r.grab, r.shopee, { grab: feeOf.get(r.storeId)?.grabFeePct, shopee: feeOf.get(r.storeId)?.shopeeFeePct }) })),
     bills,
-    moves,
+    moves: [...moves, ...slips],
     payroll: pays,
   });
-  // Đếm tiền: tiền mặt các ngày đã đi lấy & đếm (số tiền mặt doanh thu ngày đó, sau phiếu nộp / rút)
+  // Đếm tiền: tiền mặt các ngày đã đi lấy & đếm (số chốt ca gốc của ngày đó)
   const counted = new Set(counts.map((c) => `${c.storeId}|${c.date}`));
-  // tiền thực tế đang cầm cũng chuyển tháng: thực tế cuối tháng trước + đã lấy trong tháng − rút TM + vốn TM đã lấy
-  const dayRows = splitByMonth(applyDayTransfers(dayRevenueFromClosings(closings), all), month);
+  // tiền thực tế đang cầm cũng chuyển tháng: thực tế cuối tháng trước + đã lấy trong tháng − rút TM + vốn TM đã lấy ∓ nộp / rút
+  const dayRows = splitByMonth(dayRevenueFromClosings(closings), month);
   const isTaken = (r: { storeId: string; date: string }) => counted.has(`${r.storeId}|${r.date}`);
   const sumTm = (xs: { tm: number }[]) => xs.reduce((s, r) => s + r.tm, 0);
-  const mv = splitByMonth(moves, month);
+  const mv = splitByMonth([...moves, ...slips], month);
+  const monthSlips = splitByMonth(slips, month).within;
   const openReal = actualCash(sumTm(dayRows.before.filter(isTaken)), mv.before);
   const takenTm = sumTm(dayRows.within.filter(isTaken));
   const realTm = openReal + actualCash(takenTm, mv.within);
@@ -128,7 +127,8 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
   const showHist = histAll || hist7;
   const since = hist7 ? addDays(today, -6) : "";
   const histPays = splitByMonth(pays, month).within.filter((p) => p.date >= since);
-  const histMoves = mv.within.filter((t) => t.date >= since);
+  // rút lãi / bổ sung vốn: chỉ Admin Tổng thấy
+  const histMoves = owner ? splitByMonth(moves, month).within : [];
   // ngày mặc định khi ghi phiếu: hôm nay; xem tháng cũ → ngày cuối tháng đó
   const defDate = isNow ? today : addDays(`${nextMonth(month)}-01`, -1);
 
@@ -155,8 +155,9 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
               ["Grab / Shopee (đã trừ phí sàn)", fund.tk.app, 1],
               ["Bill chuyển khoản", fund.tk.bills, -1],
               ["Thanh toán lương", fund.tk.payroll, -1],
-              ["Rút lãi", fund.tk.take, -1],
-              ["Bổ sung vốn", fund.tk.add, 1],
+              ["Nộp TM → TK", fund.tk.transferIn, 1],
+              ["Rút TK → TM", fund.tk.transferOut, -1],
+              ...(owner ? ([["Rút lãi", fund.tk.take, -1], ["Bổ sung vốn", fund.tk.add, 1]] as [string, number, 1 | -1][]) : []),
             ]}
           />
           <FundBox
@@ -166,8 +167,9 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
             rows={!showHist ? [] : [
               [`Tiền mặt từ tháng ${prevLabel}`, fund.opening.tm, 1],
               ["Doanh thu tiền mặt", fund.tm.revenue, 1],
-              ["Đã rút", fund.tm.take, -1],
-              ["Bổ sung vốn", fund.tm.add, 1],
+              ["Nộp TM → TK", fund.tm.transferOut, -1],
+              ["Rút TK → TM", fund.tm.transferIn, 1],
+              ...(owner ? ([["Đã rút", fund.tm.take, -1], ["Bổ sung vốn", fund.tm.add, 1]] as [string, number, 1 | -1][]) : []),
             ]}
             extra={
               seeCountDetail && <div className="mt-2 border-t border-dashed border-line-strong pt-2 text-xs">
@@ -201,8 +203,81 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
         </p>
       </Card>
 
-      {showHist && (
-      <Card title={owner ? `Ghi phiếu · tháng ${viMonth(month)}` : `Các phiếu tháng ${viMonth(month)}${hist7 ? " · 7 ngày gần nhất" : ""} (${histMoves.length})`}>
+      {/* Phiếu nộp TM → TK / rút TK → TM: công khai cho mọi admin xem được sổ quỹ; chỉ Admin Tổng ghi / xoá. Không đổi doanh thu / chốt ca. */}
+      <Card title={`🔁 Phiếu nộp / rút TM ↔ TK · tháng ${viMonth(month)} (${monthSlips.length})`}>
+        <p className="mb-2 text-xs text-ink/60">
+          Chỉ cộng / trừ vào tổng Tài khoản và Tiền mặt của sổ quỹ ở trên – doanh thu, chốt ca không đổi.
+        </p>
+        {owner && (
+          <ActionForm action={saveCashTransfer} submitLabel="Ghi phiếu" successText="Đã ghi" className="mb-3 space-y-2">
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-[10rem_15rem_10rem_9rem_1fr] lg:items-end">
+              <Field label="Cơ sở">
+                <Select name="storeId" defaultValue={String(stores[0]?._id ?? "")}>
+                  {stores.map((s) => (
+                    <option key={String(s._id)} value={String(s._id)}>
+                      {nameOf.get(String(s._id))}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Loại">
+                <Select name="kind" defaultValue="DEPOSIT">
+                  {CASH_KINDS.filter((k) => k.kind === "DEPOSIT" || k.kind === "WITHDRAW").map((k) => (
+                    <option key={k.value} value={k.value}>
+                      {k.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Ngày">
+                <Input type="date" name="date" defaultValue={defDate} max={today} required />
+              </Field>
+              <Field label="Số tiền">
+                <Input name="amount" inputMode="numeric" required placeholder="5tr / 5000000" className="text-right" />
+              </Field>
+              <div className="col-span-2 lg:col-span-1">
+                <Field label="Ghi chú">
+                  <Input name="note" placeholder="Tuỳ chọn" />
+                </Field>
+              </div>
+            </div>
+          </ActionForm>
+        )}
+        {!monthSlips.length ? (
+          <p className="text-sm text-ink/50">Chưa có phiếu nộp / rút nào.</p>
+        ) : (
+          <ul className="divide-y divide-line text-sm">
+            {monthSlips.map((t) => (
+              <li key={String(t._id)} className="flex flex-wrap items-center gap-2 py-1.5">
+                <span className="w-20 tabular-nums">
+                  {t.date.slice(8)}/{t.date.slice(5, 7)}/{t.date.slice(2, 4)}
+                </span>
+                <Badge tone={t.kind === "DEPOSIT" ? "blue" : "yellow"}>{t.kind === "DEPOSIT" ? "TM → TK" : "TK → TM"}</Badge>
+                <b className="tabular-nums">{vnd(t.amount)}</b>
+                <span className="text-xs text-ink/50">{nameOf.get(String(t.storeId))}</span>
+                <span className="min-w-0 flex-1 truncate text-xs text-ink/60">
+                  {t.note}
+                  {t.createdBy ? ` · ${t.createdBy}` : ""}
+                </span>
+                {owner && (
+                  <ActionForm
+                    action={deleteCashTransfer}
+                    submitLabel="Xoá"
+                    variant="ghost"
+                    successText=""
+                    confirm={`Xoá phiếu ${vnd(t.amount)} ngày ${t.date.slice(8)}/${t.date.slice(5, 7)}?`}
+                  >
+                    <input type="hidden" name="id" value={String(t._id)} />
+                  </ActionForm>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      {(owner || (showHist && histPays.length > 0)) && (
+      <Card title={owner ? `Rút lãi / bổ sung vốn · tháng ${viMonth(month)}` : `Thanh toán lương tháng ${viMonth(month)}${hist7 ? " · 7 ngày gần nhất" : ""}`}>
         {owner && (
           <ActionForm
             action={saveCashTransfer}
@@ -228,7 +303,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
             </ul>
           </div>
         )}
-        {!histMoves.length ? (
+        {!owner ? null : !histMoves.length ? (
           <p className="text-sm text-ink/50">Chưa có phiếu nào.</p>
         ) : (
           <ul className="divide-y divide-line text-sm">

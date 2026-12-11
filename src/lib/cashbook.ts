@@ -49,8 +49,8 @@ export function payrollEntries(
 }
 
 /**
- * Doanh thu từng ngày sau phiếu nộp TM → TK / rút TK → TM (Admin Tổng ghi theo cơ sở + ngày):
- * nộp → TM ↓ TK ↑, rút → TK ↓ TM ↑. Đây là số tiền mặt thật còn lại của ngày đó.
+ * Doanh thu từng ngày sau phiếu nộp TM → TK / rút TK → TM: nộp → TM ↓ TK ↑, rút → TK ↓ TM ↑.
+ * KHÔNG dùng cho số doanh thu / chốt ca (chúng không bao giờ đổi theo phiếu) – phiếu chỉ tính ở tổng sổ quỹ.
  */
 export function applyDayTransfers<R extends { storeId: string; date: string; tm: number; tk: number }>(
   rows: R[],
@@ -69,13 +69,17 @@ export function applyDayTransfers<R extends { storeId: string; date: string; tm:
 }
 
 /**
- * Tiền mặt thực tế đang cầm = tiền mặt các ngày đã lấy & đếm − đã rút tiền mặt + bổ sung vốn tiền mặt được đánh dấu "đã lấy".
+ * Tiền mặt thực tế đang cầm = tiền mặt các ngày đã lấy & đếm (số chốt ca gốc) − đã rút tiền mặt + bổ sung vốn tiền mặt được đánh dấu "đã lấy"
+ * − nộp TM → TK + rút TK → TM (phiếu nộp / rút chỉ tính ở tổng sổ quỹ, không trừ vào ngày doanh thu).
  */
 export function actualCash(takenTm: number, moves: { kind: string; account?: string | null; amount: number; counted?: boolean | null }[]) {
+  const sum = (xs: typeof moves) => xs.reduce((s, m) => s + m.amount, 0);
   const tm = moves.filter((m) => m.account === "TM");
-  const take = tm.filter((m) => m.kind === "TAKE").reduce((s, m) => s + m.amount, 0);
-  const add = tm.filter((m) => m.kind === "ADD" && m.counted).reduce((s, m) => s + m.amount, 0);
-  return takenTm - take + add;
+  const take = sum(tm.filter((m) => m.kind === "TAKE"));
+  const add = sum(tm.filter((m) => m.kind === "ADD" && m.counted));
+  const deposit = sum(moves.filter((m) => m.kind === "DEPOSIT"));
+  const withdraw = sum(moves.filter((m) => m.kind === "WITHDRAW"));
+  return takenTm - take + add - deposit + withdraw;
 }
 
 /** Cảnh báo đếm tiền: "Thiếu 200.000" / "Thừa 50.000" ("" khi khớp) */

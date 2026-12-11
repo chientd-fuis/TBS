@@ -286,18 +286,17 @@ async function recountDayCash__(_: FormState, fd: FormData): Promise<FormState> 
     const amt = evalMoneyExpr(str(fd.get("counted")));
     if (!amt.ok || amt.value < 0) return { error: "Số tiền không hợp lệ" };
     await connectDB();
-    const { CashCount, CashTransfer, ShiftClosing } = await import("@/lib/models");
+    const { CashCount, ShiftClosing } = await import("@/lib/models");
     const { dayClosing } = await import("@/lib/revenue");
     const { recountCash, mismatchText } = await import("@/lib/cashbook");
     const { recomputeDay, syncDaySheet } = await import("@/lib/day-revenue");
     const list = await ShiftClosing.find({ storeId, workDate: date, "revenue.tm": { $ne: null } });
     const last = dayClosing(list);
     if (!last) return { error: "Ngày này chưa có chốt ca có tiền mặt" };
-    const tr = await CashTransfer.find({ storeId, date, kind: { $in: ["DEPOSIT", "WITHDRAW"] } }).lean();
-    const net = tr.reduce((s2, t) => s2 + (t.kind === "DEPOSIT" ? t.amount : -t.amount), 0);
+    // Đếm tiền hiện số chốt ca gốc (phiếu nộp / rút không trừ vào ngày) → số đếm = tiền mặt mới của ca cuối
     const closingTm = Number(last.revenue?.tm ?? 0);
     const prev = last.cashMismatch?.original;
-    const r = recountCash({ counted: Math.round(amt.value), dayTm: closingTm - net, closingTm, original: typeof prev === "number" ? prev : null });
+    const r = recountCash({ counted: Math.round(amt.value), dayTm: closingTm, closingTm, original: typeof prev === "number" ? prev : null });
     const actor = adminActor(admin);
     last.set("revenue.tm", r.newTm);
     last.set("revenueInput.tm", r.newTm.toLocaleString("vi-VN"));

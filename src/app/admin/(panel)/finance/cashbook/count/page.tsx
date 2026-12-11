@@ -2,9 +2,9 @@ import Link from "next/link";
 import { isValidObjectId } from "mongoose";
 import { requireOwner } from "@/lib/guards";
 import { connectDB } from "@/lib/db";
-import { CashCount, CashTransfer, RevenuePickup, ShiftClosing, Store } from "@/lib/models";
+import { CashCount, RevenuePickup, ShiftClosing, Store } from "@/lib/models";
 import { dayRevenueFromClosings } from "@/lib/revenue";
-import { applyDayTransfers, mismatchText } from "@/lib/cashbook";
+import { mismatchText } from "@/lib/cashbook";
 import { recountDayCash } from "@/app/admin/actions/finance";
 import { ActionForm } from "@/components/ActionForm";
 import Modal from "@/components/Modal";
@@ -37,12 +37,11 @@ export default async function CashCountPage({ searchParams }: { searchParams: Pr
   await connectDB();
   const sq = storeId ? { storeId } : {};
   const dateQ = { $gte: `${month}-01`, $lte: `${month}-31` };
-  const [stores, closings, transfers, counts, picks] = await Promise.all([
+  const [stores, closings, counts, picks] = await Promise.all([
     Store.find().select("name").sort({ name: 1 }).lean(),
     ShiftClosing.find({ ...sq, workDate: dateQ, "revenue.tm": { $ne: null }, "imported.noCashbook": { $ne: true } })
       .select("storeId workDate shiftName createdAt revenue cashMismatch")
       .lean(),
-    CashTransfer.find({ ...sq, date: dateQ, kind: { $in: ["DEPOSIT", "WITHDRAW"] } }).lean(),
     CashCount.find({ ...sq, date: dateQ }).lean(),
     // menu Doanh thu: ngày đã tick "đã lấy doanh thu" (chưa đếm) → tích xanh sau ngày
     RevenuePickup.find({ ...sq, date: dateQ }).lean(),
@@ -53,7 +52,8 @@ export default async function CashCountPage({ searchParams }: { searchParams: Pr
   const misOf = new Map<string, number>();
   for (const c of closings) if (c.cashMismatch?.diff) misOf.set(`${c.storeId}|${c.workDate}`, c.cashMismatch.diff);
   const countOf = new Map(counts.map((c) => [`${c.storeId}|${c.date}`, c]));
-  const allRows = applyDayTransfers(dayRevenueFromClosings(closings), transfers)
+  // số chốt ca gốc – phiếu nộp / rút không trừ vào ngày (chỉ cộng vào tổng Sổ quỹ)
+  const allRows = dayRevenueFromClosings(closings)
     .map((r) => ({ ...r, count: countOf.get(`${r.storeId}|${r.date}`), mis: misOf.get(`${r.storeId}|${r.date}`) ?? 0 }))
     .sort((a, b) => b.date.localeCompare(a.date) || (nameOf.get(a.storeId) ?? "").localeCompare(nameOf.get(b.storeId) ?? ""));
   const rows = allRows.filter((r) => (st === "yes" ? r.count : st === "no" ? !r.count : true));
@@ -70,7 +70,7 @@ export default async function CashCountPage({ searchParams }: { searchParams: Pr
           Đi qua cửa hàng lấy tiền mặt về đếm xong thì tích ngày đó. Tổng tiền mặt các ngày đã tích = <b>“Thực tế đã lấy”</b> ở ô Tiền mặt của sổ quỹ.
           Sau ngày: <b className="font-black text-secondary">✓</b> xanh = đã lấy doanh thu (tích ở menu Doanh thu) nhưng có thể chưa đếm ·{" "}
           <b className="font-black text-danger">✗</b> đỏ = chưa lấy.
-          Tiền mặt ở đây là số chốt ca cuối ngày (đã trừ chi phí két, đã tính phiếu nộp / rút tài khoản).
+          Tiền mặt ở đây là số chốt ca cuối ngày (đã trừ chi phí két), khớp với menu Doanh thu. Phiếu nộp / rút tài khoản không trừ vào từng ngày mà chỉ tính vào tổng Sổ quỹ.
         </p>
         <div className="flex flex-wrap items-center gap-2">
           <MonthPicker month={month} base="/admin/finance/cashbook/count" params={{ store: storeId || undefined, st: st || undefined }} />
