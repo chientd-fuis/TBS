@@ -1197,6 +1197,15 @@ const CashCountSchema = new Schema({
 CashCountSchema.index({ storeId: 1, date: 1 }, { unique: true });
 export const CashCount = getModel("CashCount", CashCountSchema);
 
+/** Đã báo nhóm Telegram chốt ca "quên chốt ca Tối" cho cơ sở + ngày này (mỗi ngày báo 1 lần) – lib/closing-reminder.ts */
+const ClosingReminderSentSchema = new Schema({
+  storeId: { type: Schema.Types.ObjectId, ref: "Store", required: true },
+  date: { type: String, required: true }, // YYYY-MM-DD (ngày làm việc)
+  sentAt: { type: Date, default: Date.now },
+});
+ClosingReminderSentSchema.index({ storeId: 1, date: 1 }, { unique: true });
+export const ClosingReminderSent = getModel("ClosingReminderSent", ClosingReminderSentSchema);
+
 /* ---------- Nhật ký thao tác của nhân viên được cấp quyền quản lý (hiện ở Tổng quan từng cơ sở) ---------- */
 const StaffActivitySchema = new Schema({
   storeId: { type: Schema.Types.ObjectId, ref: "Store", index: true },

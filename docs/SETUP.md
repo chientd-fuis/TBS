@@ -377,7 +377,8 @@ Project → **Settings → Environment Variables** → nhập toàn bộ biến 
 | Path | Lịch (UTC) | Giờ VN | Việc làm |
 | --- | --- | --- | --- |
 | `/api/cron/publish-payroll` | `0 17 4 * *` | 00:00 ngày **5** hằng tháng | Tự chốt & công bố bảng lương tháng trước (`autoPublishPayrolls`), bỏ qua tháng admin đã mở khoá; ghi audit |
-| `/api/cron/hourly` | `0 18 * * *` | **01:00** hằng đêm | Xem bên dưới |
+| `/api/cron/hourly` | `0 18 * * *` | **01:00** hằng đêm | Xem bên dưới (gồm báo bù "chưa chốt ca Tối" hôm qua) |
+| `/api/cron/closing-reminder` | `15 16 * * *` | **23:15** hằng ngày | Cơ sở có hoạt động hôm nay mà chưa chốt ca **Tối** → báo nhóm Telegram chốt ca (1 tin / cơ sở / ngày, `lib/closing-reminder.ts`). Gói Hobby có thể chạy lệch trong giờ → còn chạy kèm khi mở trang admin / chấm công (3 phút / lần) |
 
 Việc `/api/cron/hourly` làm (theo thứ tự trong `src/app/api/cron/hourly/route.ts`):
 

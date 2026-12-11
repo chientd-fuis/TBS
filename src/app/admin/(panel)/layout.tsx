@@ -19,6 +19,7 @@ import { goodsEnabled } from "@/lib/goods-server";
 import { userAppBlocked } from "@/lib/auth";
 import { after } from "next/server";
 import { maybeRunAutoCheckout } from "@/lib/auto-checkout";
+import { maybeRemindEveningClosing } from "@/lib/closing-reminder";
 import { Palette } from "lucide-react";
 import { cn } from "@/lib/format";
 import { THEME_ROOT_ID, themeClass } from "@/lib/themes";
@@ -36,6 +37,8 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const admin = await requireAdmin();
   // chạy ngầm sau khi trả trang: tự check-out ca tối các cơ sở đã bật (tối đa 1 lần / 3 phút)
   after(() => maybeRunAutoCheckout());
+  // sau 23:15: cơ sở chưa chốt ca Tối → báo nhóm Telegram chốt ca (1 lần / ngày)
+  after(() => maybeRemindEveningClosing());
   const [approvals, devices, adj, fb, shiftRequests, covers, overtime, probations, gaps, supports, unpaid] = await Promise.all([
     User.countDocuments({ status: "PENDING" }),
     Device.countDocuments({ status: "PENDING", userId: { $in: await User.find({ status: "ACTIVE" }).distinct("_id") } }),

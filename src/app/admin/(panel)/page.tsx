@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { can } from "@/lib/permissions";
 import { latestAnomalyRun } from "@/lib/anomaly";
+import { eveningClosingGaps } from "@/lib/closing-reminder";
 import { requireAdmin } from "@/lib/guards";
 import { AdjustmentRequest, APPROVED_SHIFT, Attendance, CoverRequest, Device, PayrollFeedback, ProbationRequest, RevenueGap, ShiftAssignment, ShiftReminder, ShiftTemplate, StaffActivity, Store, UnpaidOrder, User } from "@/lib/models";
 import { liveBadges, type LiveBadge } from "@/lib/live-badges";
@@ -79,6 +80,8 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
   // bất thường chốt ca & két (có số tiền doanh thu từng ca → chỉ Admin Tổng)
   const anomaly = admin.kind === "OWNER" && show("anomaly") ? await latestAnomalyRun().catch(() => null) : null;
   const anomalyOpen = anomaly?.items.filter((i) => !i.resolved && i.sev >= 2) ?? [];
+  // quên chốt ca Tối 7 ngày gần nhất (hôm nay tính từ 23:15)
+  const eveningGaps = await eveningClosingGaps().catch(() => []);
   const wxOn = show("stores") && show("weather") && (await getAiConfig()).weather.overview; // Cài đặt → AI → thời tiết
   const blocks = await Promise.all(
     (show("stores") || show("payTotal") ? stores : []).map(async (s) => {
@@ -214,6 +217,30 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
             </ul>
           )}
         </Card>
+      )}
+      {eveningGaps.length > 0 && (
+        <div className="overflow-hidden rounded-2xl bg-bad-bg ring-1 ring-danger/30">
+          <Link href="/admin/closings" className="flex items-center gap-2 px-4 py-3 text-danger">
+            <Receipt size={20} className="shrink-0" />
+            <span className="flex-1 font-bold">Quên chốt ca Tối: {eveningGaps.length} ngày (7 ngày gần nhất)</span>
+            <span className="shrink-0 text-xs underline">Nhập bù ›</span>
+          </Link>
+          <ul className="divide-y divide-danger/10 border-t border-danger/20 bg-white/60 text-sm">
+            {eveningGaps.slice(0, 10).map((g) => (
+              <li key={`${g.storeId}|${g.date}`} className="px-4 py-2">
+                <b>
+                  {weekdayVi(g.date).replace("Thứ ", "T").replace("Chủ Nhật", "CN")} {g.date.slice(8)}/{g.date.slice(5, 7)}
+                </b>{" "}
+                · {g.storeName}
+                <span className="text-ink/60">
+                  {g.done.length ? ` · đã chốt ${g.done.join(", ")}` : " · chưa chốt ca nào"}
+                  {g.staff.length ? ` · làm ca tối: ${g.staff.join(", ")}` : ""}
+                </span>
+              </li>
+            ))}
+            {eveningGaps.length > 10 && <li className="px-4 py-2 text-xs text-ink/60">… và {eveningGaps.length - 10} ngày khác</li>}
+          </ul>
+        </div>
       )}
       {showPay && show("payTotal") && blocks.length > 1 && (
         <Card>
