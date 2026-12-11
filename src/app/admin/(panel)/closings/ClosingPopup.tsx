@@ -40,6 +40,19 @@ export default function ClosingPopup({ data, storeId, date, onClose }: { data: C
   );
 }
 
+/** Nút nhỏ "Chốt bù ca Tối" trong 1 ô của bảng server → popup chốt ca bù (mặc định ca Tối). */
+export function ClosingFixButton({ data, storeId, date, label = "Chốt bù ca Tối" }: { data: ClosingPopupData; storeId: string; date: string; label?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)} className="rounded-md bg-danger px-1.5 py-0.5 text-[11px] font-semibold text-white hover:bg-danger/85">
+        {label}
+      </button>
+      {open && <ClosingPopup data={data} storeId={storeId} date={date} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 /**
  * Dòng đỏ "chưa chốt ca" trong bảng server (Đếm tiền): bấm → popup chốt ca bù.
  * Đủ ô như dòng thường (ô 1 ngày, ô 2 thông báo, `rest` ô trống) → ẩn / hiện cột không làm lệch bảng.

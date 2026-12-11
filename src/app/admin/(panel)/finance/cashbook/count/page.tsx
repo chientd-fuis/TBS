@@ -16,7 +16,7 @@ import { MonthPicker } from "@/components/MonthPicker";
 import { Card, Select } from "@/components/ui";
 import CountCheck from "./CountCheck";
 import CountColumns from "./CountColumns";
-import { MissingClosingRow } from "../../../closings/ClosingPopup";
+import { ClosingFixButton, MissingClosingRow } from "../../../closings/ClosingPopup";
 import { closingPopupData, missingClosingDays } from "@/lib/closing-missing";
 
 export const dynamic = "force-dynamic";
@@ -66,6 +66,8 @@ export default async function CashCountPage({ searchParams }: { searchParams: Pr
     closingPopupData(liveStores.map((s) => String(s._id)), `admin:${admin.accountId ?? "owner"}`),
   ]);
   const popup = { ...popupBase, today: localDate(new Date()) };
+  // ngày đã qua mà ca chốt cuối không phải ca Tối → dòng đỏ (tiền mặt mới là số tạm tính tới ca trước)
+  const noEvening = (r: { date: string; lastShift: string }) => r.date < popup.today && r.lastShift !== "Tối";
   type Item = { kind: "row"; r: (typeof rows)[number] } | { kind: "miss"; m: (typeof missing)[number] };
   const items: Item[] = [...rows.map((r) => ({ kind: "row" as const, r })), ...missing.map((m) => ({ kind: "miss" as const, m }))].sort((a, b) => {
     const [da, sa] = a.kind === "row" ? [a.r.date, a.r.storeId] : [a.m.date, a.m.storeId];
@@ -82,7 +84,7 @@ export default async function CashCountPage({ searchParams }: { searchParams: Pr
       </Link>
       <Card title="🧮 Đếm tiền">
         <p className="mb-3 text-xs text-ink/60">
-          Đi qua cửa hàng lấy tiền mặt về đếm xong thì tích ngày đó. Tổng tiền mặt các ngày đã tích = <b>“Thực tế đã lấy”</b> ở ô Tiền mặt của sổ quỹ. <b className="text-danger">Dòng đỏ</b> = ngày chưa chốt ca nào – bấm để chốt ca bù (mặc định ca Tối).
+          Đi qua cửa hàng lấy tiền mặt về đếm xong thì tích ngày đó. Tổng tiền mặt các ngày đã tích = <b>“Thực tế đã lấy”</b> ở ô Tiền mặt của sổ quỹ. <b className="text-danger">Dòng đỏ</b> = ngày chưa chốt ca nào hoặc chưa chốt ca Tối (tiền mặt mới tạm tính tới ca trước) – bấm để chốt ca bù (mặc định ca Tối).
           Sau ngày: <b className="font-black text-secondary">✓</b> xanh = đã lấy doanh thu (tích ở menu Doanh thu) nhưng có thể chưa đếm ·{" "}
           <b className="font-black text-danger">✗</b> đỏ = chưa lấy.
           Tiền mặt ở đây là số chốt ca cuối ngày (đã trừ chi phí két), khớp với menu Doanh thu. Phiếu nộp / rút tài khoản không trừ vào từng ngày mà chỉ tính vào tổng Sổ quỹ.
@@ -150,7 +152,7 @@ export default async function CashCountPage({ searchParams }: { searchParams: Pr
                       rest={6}
                     />
                   ) : (({ r }) => (
-                    <tr key={`${r.storeId}|${r.date}`} className={r.count ? "bg-secondary/5" : ""}>
+                    <tr key={`${r.storeId}|${r.date}`} className={noEvening(r) ? "bg-bad-bg" : r.count ? "bg-secondary/5" : ""}>
                       <td className="whitespace-nowrap">
                         {dayVi(r.date)}
                         {(() => {
@@ -166,6 +168,12 @@ export default async function CashCountPage({ searchParams }: { searchParams: Pr
                           );
                         })()}
                         {!storeId && <div className="text-xs text-ink/60">{nameOf.get(r.storeId)}</div>}
+                        {noEvening(r) && (
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1 text-xs font-semibold text-danger">
+                            ⚠ Chưa chốt ca Tối{r.lastShift ? ` (mới tới ca ${r.lastShift})` : ""}
+                            <ClosingFixButton data={popup} storeId={r.storeId} date={r.date} />
+                          </div>
+                        )}
                       </td>
                       <td className="text-right tabular-nums">
                         <div className="flex items-center justify-end gap-1">
