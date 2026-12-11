@@ -38,7 +38,7 @@ const vnd = (n: number) => Math.round(n).toLocaleString("vi-VN");
  * Số tồn luôn tính lại từ toàn bộ phiếu → sửa / xoá phiếu tháng trước thì tháng sau tự đổi theo.
  * Admin Tổng ghi / sửa / xoá phiếu mọi tháng; admin được cấp quyền "Xem sổ quỹ" chỉ xem.
  */
-export default async function CashbookPage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
+export default async function CashbookPage({ searchParams }: { searchParams: Promise<{ month?: string; today?: string }> }) {
   const admin = await requirePerm("finance.cashbook");
   const owner = admin.kind === "OWNER";
   const thisMonth = localMonth(new Date());
@@ -96,10 +96,14 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
   const moves = all.filter((t) => t.kind === "TAKE" || t.kind === "ADD");
   const slips = all.filter((t) => t.kind === "DEPOSIT" || t.kind === "WITHDRAW");
   const feeOf = new Map(stores.map((s) => [String(s._id), s]));
+  // "Không tính doanh thu hôm nay" (mặc định bật, ?today=1 = tính): ca Sáng / Chiều đã chốt có tiền nhưng ngày chưa xong
+  const todayYmd = localDate(new Date());
+  const withToday = !isNow || sp.today === "1";
+  const revClosings = withToday ? closings : closings.filter((c) => c.workDate !== todayYmd);
   const fund = monthCashbook({
     month,
     // Grab / Shopee: hãng trừ phí sàn rồi chuyển về tài khoản
-    revenue: dayRevenueFromClosings(closings).map((r) => ({ ...r, app: appPayout(r.grab, r.shopee, { grab: feeOf.get(r.storeId)?.grabFeePct, shopee: feeOf.get(r.storeId)?.shopeeFeePct }) })),
+    revenue: dayRevenueFromClosings(revClosings).map((r) => ({ ...r, app: appPayout(r.grab, r.shopee, { grab: feeOf.get(r.storeId)?.grabFeePct, shopee: feeOf.get(r.storeId)?.shopeeFeePct }) })),
     bills,
     moves: [...moves, ...slips],
     payroll: pays,
@@ -107,7 +111,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
   // Đếm tiền: tiền mặt các ngày đã đi lấy & đếm (số chốt ca gốc của ngày đó)
   const counted = new Set(counts.map((c) => `${c.storeId}|${c.date}`));
   // tiền thực tế đang cầm cũng chuyển tháng: thực tế cuối tháng trước + đã lấy trong tháng − rút TM + vốn TM đã lấy ∓ nộp / rút
-  const dayRows = splitByMonth(dayRevenueFromClosings(closings), month);
+  const dayRows = splitByMonth(dayRevenueFromClosings(revClosings), month);
   const isTaken = (r: { storeId: string; date: string }) => counted.has(`${r.storeId}|${r.date}`);
   const sumTm = (xs: { tm: number }[]) => xs.reduce((s, r) => s + r.tm, 0);
   const mv = splitByMonth([...moves, ...slips], month);
@@ -144,7 +148,17 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
           )}
         </div>
       )}
-      <Card title={`💰 Sổ quỹ cả chuỗi – ${isNow ? "tiền đang có đến hôm nay" : `số dư cuối tháng ${viMonth(month)}`}`}>
+      <Card title={`💰 Sổ quỹ cả chuỗi – ${isNow ? (withToday ? "tiền đang có đến hôm nay" : "tiền đang có đến hết hôm qua") : `số dư cuối tháng ${viMonth(month)}`}`}>
+        {isNow && (
+          <Link
+            href={withToday ? "/admin/finance/cashbook" : "/admin/finance/cashbook?today=1"}
+            className="mb-3 inline-flex items-center gap-2 rounded-xl bg-cream px-3 py-1.5 text-sm ring-1 ring-line hover:bg-primary-light"
+            title="Ca Sáng / Chiều hôm nay đã chốt có tiền mặt / tài khoản nhưng ngày chưa xong – bỏ tích để cộng cả số hôm nay"
+          >
+            <input type="checkbox" readOnly checked={!withToday} tabIndex={-1} className="pointer-events-none h-4 w-4 accent-secondary" />
+            Không tính doanh thu hôm nay ({todayYmd.slice(8)}/{todayYmd.slice(5, 7)})
+          </Link>
+        )}
         <div className="grid gap-3 sm:grid-cols-2">
           <FundBox
             title="🏦 Tài khoản"
