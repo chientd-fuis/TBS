@@ -380,6 +380,7 @@ const AttendanceSchema = new Schema(
     // CA THỬ VIỆC (lib/probation.ts): 3 lượt đầu của nhân viên thử việc – giờ công × payFactor (mặc định 0,5 = 50%)
     trial: Boolean,
     payFactor: Number, // hệ số giờ công (trống = 1); computeFields nhân vào giờ tính công (không nhân giờ admin cộng thêm)
+    trialManual: Boolean, // admin tự tích / bỏ "Ca thử việc" (duyệt yêu cầu / sửa ca) → syncTrial không tự đổi lượt này
     // Làm NGOÀI GIỜ (lib/overtime.ts) – mặc định VẪN TÍNH công, chờ admin xác nhận:
     //  · ra muộn: check-out quá giờ hết ca được xếp > 30 phút (minutes)
     //  · vào sớm: check-in trước giờ ca làm tăng giờ công (earlyInMinutes)

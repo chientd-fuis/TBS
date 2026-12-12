@@ -25,7 +25,7 @@ import { audit } from "@/lib/audit";
 import { assertNotLocked, computeFields, findShiftFor, isMonthLocked, payStoreOf, storeTz } from "@/lib/attendance";
 import { addDays, localDate, localMonth, zonedToDate } from "@/lib/time";
 import { addItemExtras, generatePayroll, publishPayroll, removeItemExtra, updateItemExtras } from "@/lib/payroll";
-import { upsertAttendance } from "@/lib/attendance-admin";
+import { trialFromForm, upsertAttendance } from "@/lib/attendance-admin";
 import { autoRecalc, autoRecalcMany } from "@/lib/hours-recalc-server";
 import { attendancesNear, attText, dayAttendances, findOverlap, pickTarget, requestWindow } from "@/lib/adjustment";
 import { errMsg, num, str, type FormState } from "./types";
@@ -257,6 +257,7 @@ async function manualAttendance__(_: FormState, fd: FormData): Promise<FormState
       reason: str(fd.get("reason")),
       source: "ADMIN_MANUAL",
       workStoreId: str(fd.get("workStoreId")) || undefined,
+      trial: trialFromForm(fd),
     });
     revalidatePath("/admin/attendance");
     return { ok: true };
@@ -361,6 +362,8 @@ async function editAttendance__(_: FormState, fd: FormData): Promise<FormState> 
       staffNote: str(fd.get("note")),
       // ô "+0,5h cho ca này": tích = cộng 0,5h vào giờ tính công, bỏ tích = không cộng
       extraHours: fd.get("plusHalf") === "on" ? 0.5 : 0,
+      // ô "Ca thử việc": tích = tính 50% giờ công, bỏ tích = tính đủ
+      trial: trialFromForm(fd),
       source: "ADMIN_MANUAL",
     });
     revalidatePath("/admin/attendance", "layout");
@@ -660,6 +663,7 @@ async function resolveAdjustment__(_: FormState, fd: FormData): Promise<FormStat
           outTime,
           reason: `${req.kind === "EDIT" ? "Yêu cầu sửa giờ" : req.kind === "MISSING" ? "Yêu cầu chấm bù" : "Yêu cầu NV"}: ${req.reason}`,
           source: "REQUEST",
+          trial: trialFromForm(fd), // ô "Ca thử việc" khi duyệt
         });
         // Admin duyệt yêu cầu = đã đồng ý ĐÚNG giờ này (kể cả phần ngoài giờ / ngoài ca) → KHÔNG tạo thêm "Làm ngoài giờ chờ xác nhận"
         // (chỉ lượt nhân viên tự check-in / check-out mới bị xét ngoài giờ – api/attendance).

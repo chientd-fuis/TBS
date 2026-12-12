@@ -475,6 +475,7 @@ function RowActions({ r, locked, tz, storeId }: { r: AttRow; locked: boolean; tz
           outTime={r.checkOutAt ? localTime(r.checkOutAt, tz) : ""}
           missingOut={r.status === "MISSING_CHECKOUT"}
           extraHours={(r as AttRow & { extraHours?: number }).extraHours ?? 0}
+          trial={!!r.trial}
         />
       )}
       <Link className="text-accent underline" href={`/admin/attendance/${r._id}`}>Chi tiết / lịch sử</Link>

@@ -27,11 +27,13 @@ export type DayAtt = {
   shiftLabel?: string | null;
   roundedHours?: number | null;
   storeId: Types.ObjectId;
+  /** ca thử việc (50% giờ công) */
+  trial?: boolean | null;
 };
 
 export async function dayAttendances(userId: unknown, workDate: string) {
   return (await Attendance.find({ userId, workDate })
-    .select("checkInAt checkOutAt actualCheckOutAt status autoCheckout shiftLabel roundedHours storeId")
+    .select("checkInAt checkOutAt actualCheckOutAt status autoCheckout shiftLabel roundedHours storeId trial")
     .sort({ checkInAt: 1 })
     .lean()) as unknown as DayAtt[];
 }

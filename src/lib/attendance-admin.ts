@@ -9,6 +9,10 @@ import { autoRecalc } from "./hours-recalc-server";
 
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** Ca thử việc admin tích tay: tính 50% giờ công */
+export const TRIAL_FACTOR = 0.5;
+/** Đọc ô "Ca thử việc" từ form: có ô (trialField) → tích / bỏ; không có ô → undefined (giữ nguyên) */
+export const trialFromForm = (fd: FormData) => (fd.get("trialField") ? fd.get("trial") === "on" : undefined);
 
 /** Admin chấm hộ / sửa giờ / duyệt yêu cầu điều chỉnh: ghi lượt chấm công + tính lại muộn / sớm / giờ công. */
 export async function upsertAttendance(
@@ -33,6 +37,8 @@ export async function upsertAttendance(
     extraHours?: number;
     /** import dữ liệu cũ: thiếu giờ ra ở ngày đã qua → ghi "Quên check-out" (không phải đang trong ca) */
     pastMissingOut?: boolean;
+    /** ô "Ca thử việc" (duyệt yêu cầu / sửa ca): true = tính 50% giờ công, false = tính đủ, undefined = giữ nguyên */
+    trial?: boolean;
   },
 ) {
   const user = await User.findById(opts.userId).lean();
@@ -76,7 +82,14 @@ export async function upsertAttendance(
   const shift = await findShiftFor(opts.userId, checkInAt, tz, storeId);
   const shiftAssignmentId = shift?.a._id ?? null;
   const extraHours = opts.extraHours ?? existing?.extraHours ?? 0;
-  const fields = await computeFields({ storeId, shiftAssignmentId, checkInAt, checkOutAt, extraHours, payFactor: existing?.payFactor });
+  // Ca thử việc do admin tích / bỏ: chỉ đổi khi khác hiện tại; lượt "hỗ trợ bị từ chối" (payFactor 0) giữ 0 giờ
+  let payFactor = existing?.payFactor ?? undefined;
+  let trialSet: Record<string, unknown> = {};
+  if (opts.trial !== undefined && existing?.payFactor !== 0 && opts.trial !== !!existing?.trial) {
+    payFactor = opts.trial ? TRIAL_FACTOR : undefined;
+    trialSet = { trial: opts.trial ? true : undefined, payFactor, trialManual: true };
+  }
+  const fields = await computeFields({ storeId, shiftAssignmentId, checkInAt, checkOutAt, extraHours, payFactor });
   // chưa có giờ ra: lượt đang "quên check-out" mà admin chỉ sửa giờ vào / ghi chú / +0,5h → giữ "quên check-out" (không mở lại thành đang trong ca)
   const status = checkOutAt
     ? "COMPLETED"
@@ -101,6 +114,7 @@ export async function upsertAttendance(
     extraHours,
     outOfShift: !shift,
     ...(checkOutAt ? {} : { totalHours: null, roundedHours: null, earlyMinutes: 0 }),
+    ...trialSet,
   };
   const actor = adminActor(admin);
   if (existing) {

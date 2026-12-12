@@ -47,6 +47,11 @@ export default async function EditAttendance({ params }: { params: Promise<{ id:
                 <input type="checkbox" name="plusHalf" defaultChecked={(a.extraHours ?? 0) > 0} className="h-4 w-4 accent-secondary" />
                 +0,5h cho ca này <span className="text-xs font-normal text-ink/60">(cộng vào giờ tính công)</span>
               </label>
+              <label className="flex items-center gap-2 rounded-lg bg-violet-soft px-2 py-1.5 text-sm font-semibold ring-1 ring-violet-line">
+                <input type="hidden" name="trialField" value="1" />
+                <input type="checkbox" name="trial" defaultChecked={!!a.trial} className="h-4 w-4 accent-secondary" />
+                Ca thử việc <span className="text-xs font-normal text-ink/60">(tính 50% giờ công)</span>
+              </label>
               <Field label="Ghi chú" hint="Không bắt buộc · nhân viên xem được ở Lịch sử chấm công"><Textarea name="note" rows={2} defaultValue={a.staffNote ?? ""} /></Field>
             </ActionForm>
           </Card>

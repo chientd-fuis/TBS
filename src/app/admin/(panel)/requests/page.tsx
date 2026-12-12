@@ -488,7 +488,12 @@ export default async function RequestsPage() {
                     <TimeInput name="inTime" defaultValue={r.checkInTime} className="flex-1" title="Giờ vào" required={!!kind} />
                     <TimeInput name="outTime" defaultValue={r.checkOutTime} className="flex-1" title="Giờ ra" required={!!kind} />
                   </div>
-                  <p className="text-[11px] text-ink/60">Duyệt = tính đủ giờ đã chốt (kể cả ngoài giờ / ngoài ca), không phải xác nhận làm ngoài giờ lần nữa.</p>
+                  <label className="flex items-center gap-2 rounded-lg bg-violet-soft px-2 py-1.5 text-sm font-semibold ring-1 ring-violet-line">
+                <input type="hidden" name="trialField" value="1" />
+                <input type="checkbox" name="trial" defaultChecked={!!ctx.target?.trial} className="h-4 w-4 accent-secondary" />
+                Ca thử việc <span className="text-xs font-normal text-ink/60">(tính 50% giờ công)</span>
+              </label>
+                  <p className="text-[11px] text-ink/60">Duyệt = tính đủ giờ đã chốt (kể cả ngoài giờ / ngoài ca), không phải xác nhận làm ngoài giờ lần nữa. Tích “Ca thử việc” = lượt này tính 50% giờ công.</p>
                 </ApproveRejectForm>
                 )}
               </div>

@@ -17,6 +17,7 @@ export default function QuickEdit({
   outTime,
   missingOut,
   extraHours = 0,
+  trial = false,
 }: {
   id: string;
   date: string;
@@ -25,6 +26,8 @@ export default function QuickEdit({
   missingOut: boolean;
   /** giờ cộng thêm đang có (0 / 0,5) */
   extraHours?: number;
+  /** đang là ca thử việc (50% giờ công) */
+  trial?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   // lỗi → giữ nguyên giờ đã nhập; thành công → đóng + reset
@@ -64,6 +67,11 @@ export default function QuickEdit({
               +0,5h cho ca này
               <span className="text-[11px] font-normal text-ink/60">(cộng vào giờ tính công)</span>
             </label>
+            <label className="flex items-center gap-2 rounded-lg bg-violet-soft px-2 py-1.5 text-sm font-semibold ring-1 ring-violet-line">
+                <input type="hidden" name="trialField" value="1" />
+                <input type="checkbox" name="trial" defaultChecked={trial} className="h-4 w-4 accent-secondary" />
+                Ca thử việc <span className="text-[11px] font-normal text-ink/60">(tính 50% giờ công)</span>
+              </label>
             <Field label="Ghi chú" hint="Không bắt buộc · nhân viên xem được ở Lịch sử chấm công"><Textarea name="note" rows={2} placeholder="VD: Quên check-out, đã sửa giờ ra 22:00" /></Field>
             {state?.error && <Alert tone="red">{state.error}</Alert>}
             <Button type="submit" disabled={pending} className="w-full">{pending ? "Đang lưu…" : "Lưu"}</Button>
