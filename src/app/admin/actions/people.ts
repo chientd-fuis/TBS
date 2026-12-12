@@ -279,6 +279,35 @@ async function deviceAction__(_: FormState, fd: FormData): Promise<FormState> {
   }
 }
 
+/** Chi tiết nhân viên → Thiết bị: tắt nhận diện thiết bị riêng / số thiết bị tối đa riêng (trống = theo Cài đặt chung). */
+async function setDevicePolicy__(_: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const admin = await assertPerm("employees.approve");
+    const user = await User.findById(str(fd.get("userId")));
+    if (!user) return { error: "Không tìm thấy nhân viên" };
+    const raw = str(fd.get("maxDevices"));
+    const max = raw ? Math.round(Number(raw)) : null;
+    if (max != null && (!Number.isFinite(max) || max < 1 || max > 20)) return { error: "Số thiết bị tối đa từ 1 đến 20 (để trống = theo Cài đặt chung)" };
+    const before = { deviceCheckOff: !!user.deviceCheckOff, maxDevices: user.maxDevices ?? null };
+    const off = fd.get("deviceCheckOff") === "on";
+    user.set({ deviceCheckOff: off, maxDevices: max ?? undefined });
+    await user.save();
+    // giảm số máy → thu hồi máy duyệt cũ nhất vượt giới hạn (đang tắt nhận diện thì để nguyên)
+    if (!off && max != null) {
+      const approved = await Device.find({ userId: user._id, status: "APPROVED" }).sort({ approvedAt: -1 });
+      for (const d of approved.slice(max)) {
+        d.status = "REVOKED";
+        await d.save();
+      }
+    }
+    await audit(adminActor(admin), "device.policy", { type: "User", id: String(user._id) }, before, { deviceCheckOff: off, maxDevices: max });
+    revalidatePath("/admin/employees/" + String(user._id));
+    return { ok: true };
+  } catch (e) {
+    return errMsg(e);
+  }
+}
+
 /* ===== Chuyển tài khoản: dữ liệu Gmail cũ → Gmail mới, rồi xoá tài khoản cũ ===== */
 async function previewAccountTransfer__(fromId: string, toId: string) {
   try {
@@ -442,6 +471,7 @@ export async function setPayTerms(...a: Parameters<typeof setPayTerms__>) { retu
 export async function createAdminStaff(...a: Parameters<typeof createAdminStaff__>) { return track("Admin › Nhân viên", "createAdminStaff", () => createAdminStaff__(...a)); }
 export async function updateEmployee(...a: Parameters<typeof updateEmployee__>) { return track("Admin › Nhân viên", "updateEmployee", () => updateEmployee__(...a)); }
 export async function setWage(...a: Parameters<typeof setWage__>) { return track("Admin › Nhân viên", "setWage", () => setWage__(...a)); }
+export async function setDevicePolicy(...a: Parameters<typeof setDevicePolicy__>) { return track("Admin › Nhân viên", "setDevicePolicy", () => setDevicePolicy__(...a)); }
 export async function deviceAction(...a: Parameters<typeof deviceAction__>) { return track("Admin › Nhân viên", "deviceAction", () => deviceAction__(...a)); }
 export async function previewAccountTransfer(...a: Parameters<typeof previewAccountTransfer__>) { return track("Admin › Nhân viên", "previewAccountTransfer", () => previewAccountTransfer__(...a)); }
 export async function transferAccount(...a: Parameters<typeof transferAccount__>) { return track("Admin › Nhân viên", "transferAccount", () => transferAccount__(...a)); }

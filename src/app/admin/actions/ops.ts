@@ -70,6 +70,7 @@ async function saveStore__(_: FormState, fd: FormData): Promise<FormState> {
       faceDetect: fd.get("checkFace") === "on" && fd.get("faceDetect") === "on",
       checkGps: fd.get("checkGps") === "on",
       checkWifi: fd.get("checkWifi") === "on",
+      deviceCheck: fd.get("deviceCheck") === "on",
       wifiName: str(fd.get("wifiName")).slice(0, 60),
       wifiIps: parseIpList(str(fd.get("wifiIps"))),
     };

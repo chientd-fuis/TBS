@@ -11,7 +11,7 @@ import { PayTermsFields } from "@/components/PayTermsFields";
 import { ActionForm } from "@/components/ActionForm";
 import { Alert, Badge, Card, Field, Input, PageTitle, Select } from "@/components/ui";
 import { DeviceActions } from "../../devices/DeviceActions";
-import { probationAction, setPayTerms, setStaffPerms, setWage, updateEmployee } from "../../../actions/people";
+import { probationAction, setDevicePolicy, setPayTerms, setStaffPerms, setWage, updateEmployee } from "../../../actions/people";
 import { OFFICIAL_WAGE, PROBATION_WAGE, probationConfig, probationEnd, probationShifts, TRIAL_SHIFTS } from "@/lib/probation";
 import { STAFF_PERMS } from "@/lib/permissions";
 import TransferAccount from "./TransferAccount";
@@ -26,7 +26,8 @@ export default async function EmployeeDetail({ params, searchParams }: { params:
   const { id } = await params;
   const { transferred } = await searchParams;
   const u = await User.findById(id).lean().catch(() => null);
-  const privacyVersion = (await getSettings()).privacyVersion ?? 0;
+  const settings = await getSettings();
+  const privacyVersion = settings.privacyVersion ?? 0;
   if (!u) notFound();
   const [stores, devices, wages, logs, others, salaries] = await Promise.all([
     Store.find().sort({ name: 1 }).lean(),
@@ -221,6 +222,25 @@ export default async function EmployeeDetail({ params, searchParams }: { params:
           </ul>
         </Card>
         <Card title="Thiết bị">
+          {(() => {
+            const storeOff = stores.find((s) => String(s._id) === String(u.storeId))?.deviceCheck === false;
+            return (
+              <ActionForm action={setDevicePolicy} submitLabel="Lưu cài đặt thiết bị" successText="Đã lưu" className="mb-3 space-y-2 rounded-xl bg-cream p-3 text-sm">
+                <input type="hidden" name="userId" value={String(u._id)} />
+                <label className="flex items-start gap-2">
+                  <input type="checkbox" name="deviceCheckOff" defaultChecked={!!u.deviceCheckOff} className="mt-0.5 accent-secondary" />
+                  <span>
+                    <b>Tắt nhận diện thiết bị</b> cho nhân viên này
+                    <span className="block text-xs text-ink/60">Không cần duyệt thiết bị – dùng máy nào (kể cả máy dùng chung của quán) cũng chấm công / chốt ca được.</span>
+                  </span>
+                </label>
+                <Field label="Số thiết bị tối đa" hint={`Trống = theo Cài đặt chung (${settings.maxDevicesPerUser} máy). Duyệt máy mới khi đã đủ → máy duyệt cũ nhất bị thu hồi.`}>
+                  <Input name="maxDevices" type="number" min={1} max={20} defaultValue={u.maxDevices ?? ""} placeholder={String(settings.maxDevicesPerUser)} className="!w-28" />
+                </Field>
+                {storeOff && <p className="text-xs font-semibold text-warn">Cơ sở của nhân viên này đang tắt nhận diện thiết bị → không cần duyệt thiết bị dù ô trên không tích.</p>}
+              </ActionForm>
+            );
+          })()}
           <ul className="space-y-3 text-sm">
             {devices.map((d) => (
               <li key={String(d._id)} className="flex flex-wrap items-center justify-between gap-2">

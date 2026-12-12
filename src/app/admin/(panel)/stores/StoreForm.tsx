@@ -6,7 +6,7 @@ import { Crosshair, MapPinned, Wifi } from "lucide-react";
 import { Alert, Button, Field, Input, Select } from "@/components/ui";
 import { currentPublicIp, saveStore } from "../../actions/ops";
 
-type S = { id: string; code: string; name: string; address: string; lat: number | null; lng: number | null; radiusM: number; timezone: string; telegramChatId: string; telegramGoodsChatId: string; telegramAttendanceChatId: string; revenueSheetId: string; revenueTabPattern: string; revenueFirstRow: number; revenueSheetLayout: string; active: boolean; checkFace: boolean; faceDetect: boolean; checkGps: boolean; checkWifi: boolean; wifiName: string; wifiIps: string[] };
+type S = { id: string; code: string; name: string; address: string; lat: number | null; lng: number | null; radiusM: number; timezone: string; telegramChatId: string; telegramGoodsChatId: string; telegramAttendanceChatId: string; revenueSheetId: string; revenueTabPattern: string; revenueFirstRow: number; revenueSheetLayout: string; active: boolean; checkFace: boolean; faceDetect: boolean; checkGps: boolean; checkWifi: boolean; deviceCheck: boolean; wifiName: string; wifiIps: string[] };
 
 export default function StoreForm({ store }: { store: S | null }) {
   // lỗi → giữ nguyên dữ liệu đã nhập; lưu xong không xoá form (đang sửa cơ sở)
@@ -85,6 +85,9 @@ export default function StoreForm({ store }: { store: S | null }) {
           </label>
           <label className="flex items-center gap-1.5">
             <input type="checkbox" name="checkWifi" checked={wifi} onChange={(e) => setWifi(e.target.checked)} className="accent-secondary" /> WiFi của quán
+          </label>
+          <label className="flex items-center gap-1.5" title="Tắt → nhân viên cơ sở này không cần admin duyệt thiết bị, dùng máy nào (kể cả máy dùng chung của quán) cũng chấm công / chốt ca được">
+            <input type="checkbox" name="deviceCheck" defaultChecked={store?.deviceCheck ?? true} className="accent-secondary" /> Nhận diện thiết bị
           </label>
         </div>
         <p className="text-xs text-ink/70">

@@ -316,7 +316,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
               <Field label="Ngưỡng về sớm (phút)"><Input name="earlyThresholdMinutes" defaultValue={s.earlyThresholdMinutes} /></Field>
               <Field label="Chặn check-out trong (phút) sau check-in"><Input name="minCheckoutMinutes" defaultValue={s.minCheckoutMinutes} /></Field>
               <Field label="Coi là quên check-out sau (giờ)"><Input name="missingCheckoutHours" defaultValue={s.missingCheckoutHours} /></Field>
-              <Field label="Số thiết bị tối đa / nhân viên"><Input name="maxDevicesPerUser" defaultValue={s.maxDevicesPerUser} /></Field>
+              <Field label="Số thiết bị tối đa / nhân viên" hint="Mặc định cho mọi nhân viên – đặt riêng / tắt nhận diện ở Chi tiết nhân viên → Thiết bị; tắt cả cơ sở ở Cơ sở → Cách chấm công"><Input name="maxDevicesPerUser" defaultValue={s.maxDevicesPerUser} /></Field>
               <Field label="Sai số GPS tối đa (m)"><Input name="maxGpsAccuracyM" defaultValue={s.maxGpsAccuracyM} /></Field>
               <Field label="Phiên admin hết hạn sau (ngày)"><Input name="adminSessionDays" defaultValue={s.adminSessionDays} /></Field>
             </fieldset>

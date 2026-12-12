@@ -108,6 +108,7 @@ const StoreSchema = new Schema(
     faceDetect: { type: Boolean, default: true }, // LV2 nhận diện khuôn mặt: phải thấy mặt người trong khung mới chụp được (cần bật LV1)
     checkGps: { type: Boolean, default: true }, // vị trí trong bán kính
     checkWifi: { type: Boolean, default: false }, // phải dùng WiFi quán (so IP Internet của quán)
+    deviceCheck: { type: Boolean, default: true }, // nhận diện thiết bị: tắt → nhân viên cơ sở này không cần duyệt thiết bị
     wifiName: { type: String, default: "" }, // tên WiFi hiển thị cho nhân viên
     wifiIps: { type: [String], default: [] }, // IP public của WiFi quán (IPv4 / dải IPv6 /64)
     timezone: { type: String, default: "Asia/Ho_Chi_Minh" },
@@ -166,6 +167,9 @@ const UserSchema = new Schema(
     status: { type: String, enum: USER_STATUS, default: "NEW" },
     rejectReason: String,
     storeId: { type: Schema.Types.ObjectId, ref: "Store" },
+    // nhận diện thiết bị riêng từng nhân viên (lib/device.ts): tắt → không cần duyệt thiết bị, dùng máy nào cũng chấm công được
+    deviceCheckOff: { type: Boolean, default: false },
+    maxDevices: Number, // số thiết bị tối đa riêng; trống = theo Cài đặt chung (maxDevicesPerUser)
     joinedAt: Date,
     // ngày đi làm đầu tiên (YYYY-MM-DD) – lưu khi dọn chấm công cũ để vẫn tính được thâm niên
     firstWorkDate: String,

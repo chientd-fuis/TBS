@@ -75,6 +75,7 @@ export default async function StoresPage() {
                 faceDetect: s.faceDetect !== false,
                 checkGps: s.checkGps !== false,
                 checkWifi: s.checkWifi === true,
+                deviceCheck: s.deviceCheck !== false,
                 wifiName: s.wifiName || "",
                 wifiIps: s.wifiIps ?? [],
               }}
