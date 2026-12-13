@@ -140,7 +140,7 @@ export default async function HomePage() {
             {greet}, {firstName}
           </span>
           {streak > 0 && (
-            <span title="Số ngày liên tiếp vào ca đúng giờ" className="flex shrink-0 items-center gap-1 rounded-full bg-ink px-2.5 py-1 text-xs font-black text-cream">
+            <span title="Số ngày liên tiếp vào ca đúng giờ" className="flex shrink-0 items-center gap-1 rounded-full tbs-pill px-2.5 py-1 text-xs font-black text-white">
               <Flame size={15} className="fx-loop origin-bottom fill-[#e8590c] text-primary animate-[tbs-flame_.9s_ease-in-out_infinite]" aria-hidden />
               {streak} ngày đúng giờ
             </span>

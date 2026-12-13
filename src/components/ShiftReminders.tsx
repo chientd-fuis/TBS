@@ -81,7 +81,7 @@ export default function ReminderPopup({ items }: { items: ReminderItem[] }) {
     });
   return (
     <div role="dialog" aria-modal="true" aria-label="Nhắc việc" className="fixed inset-0 z-[75] flex items-center justify-center bg-black/55 p-6">
-      <div className="w-full max-w-sm animate-[tbs-toast_.25s_ease-out]">
+      <div className="tbs-toast-in w-full max-w-sm">
         <ReminderCard r={r} onOk={ok} busy={busy} />
         {left.length > 1 && <p className="mt-2 text-center text-xs text-white/85">Còn {left.length - 1} nhắc việc nữa</p>}
       </div>

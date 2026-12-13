@@ -49,7 +49,7 @@ export default function UiModePicker({ compact: c0, motion: m0, save }: { compac
   return (
     <div className="mt-4 space-y-4 border-t border-line pt-4">
       <div className="flex items-center gap-3">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink text-cream">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl tbs-pill text-white">
           <LayoutPanelTop size={20} aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
@@ -81,7 +81,7 @@ export default function UiModePicker({ compact: c0, motion: m0, save }: { compac
         <div className="text-xs text-ink/60">{MOTIONS[idx].hint}</div>
         <div className="relative mt-2 grid grid-cols-3 rounded-xl bg-muted p-1" role="radiogroup" aria-label="Hiệu ứng chuyển động">
           <span
-            className="absolute top-1 bottom-1 rounded-lg bg-ink transition-[left] duration-300 ease-[cubic-bezier(.5,1.5,.4,1)]"
+            className="absolute top-1 bottom-1 rounded-lg tbs-pill transition-[left] duration-300 ease-[cubic-bezier(.5,1.5,.4,1)]"
             style={{ width: "calc((100% - 8px) / 3)", left: `calc(4px + ${idx} * (100% - 8px) / 3)` }}
             aria-hidden
           />
@@ -98,7 +98,7 @@ export default function UiModePicker({ compact: c0, motion: m0, save }: { compac
                 setMotion(m.id);
                 commit({ compact, motion: m.id }, prev);
               }}
-              className={cn("relative h-10 text-sm font-bold transition-colors", m.id === motion ? "text-cream" : "text-ink/70")}
+              className={cn("relative h-10 text-sm font-bold transition-colors", m.id === motion ? "text-white" : "text-ink/70")}
             >
               {m.label}
             </button>

@@ -209,7 +209,7 @@ export default function CheckInWidget({
               key={t.id}
               onClick={() => setToasts((l) => l.filter((x) => x.id !== t.id))}
               className={cn(
-                "pointer-events-auto flex w-full max-w-md items-start gap-2 rounded-2xl px-4 py-3 text-left text-sm shadow-lg ring-1 animate-[tbs-toast_.25s_ease-out]",
+                "pointer-events-auto flex w-full max-w-md items-start gap-2 rounded-2xl px-4 py-3 text-left text-sm shadow-lg ring-1 tbs-toast-in",
                 t.tone === "ok" ? "bg-secondary text-white ring-secondary-dark" : "bg-primary-light text-ink ring-primary",
               )}
             >

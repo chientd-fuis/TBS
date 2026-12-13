@@ -81,7 +81,7 @@ export default async function UserLayout({ children }: { children: React.ReactNo
           <RulesButton rules={rules} assistant={showAssistant} />
         )}
       </header>
-      <main className={cn("p-4", compact ? "tbs-stagger space-y-3 pt-3" : "space-y-4")}>
+      <main className={cn("p-4", compact ? "space-y-3 pt-3" : "space-y-4")}>
         {askPrivacy && <PrivacyConsentModal version={settings.privacyVersion ?? 0} renewed={(user.privacyVersion ?? 0) > 0} />}
         <UserNotices userId={user._id} />
         <RegRequestAlert userId={user._id} tz={store?.timezone || "Asia/Ho_Chi_Minh"} />
