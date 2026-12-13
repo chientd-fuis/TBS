@@ -16,8 +16,12 @@ const MEDAL = ["🥇", "🥈", "🥉"];
 const tr = (n: number) => (Math.abs(n) >= 1_000_000 ? `${(Math.round(n / 100_000) / 10).toLocaleString("vi-VN")}tr` : `${Math.round(n).toLocaleString("vi-VN")}đ`);
 const vnd = (n: number) => `${Math.round(n).toLocaleString("vi-VN")}đ`;
 
-export default function YearSummary({ stores, years, defYear, defScope, owner, nextMonth }: {
+export type StaffPick = { id: string; name: string; store: string };
+
+export default function YearSummary({ stores, years, defYear, defScope, owner, nextMonth, staff }: {
   stores: { id: string; name: string }[];
+  /** nhân viên đang làm cả chuỗi – chọn người cho vinh danh riêng */
+  staff: StaffPick[];
   years: string[];
   defYear: string;
   defScope: string;
@@ -31,7 +35,7 @@ export default function YearSummary({ stores, years, defYear, defScope, owner, n
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState(true);
-  const [pub, setPub] = useState<YearCat | null>(null);
+  const [pub, setPub] = useState<YearCat | "custom" | null>(null);
 
   const load = async (y = year, s = scope) => {
     setBusy(true);
@@ -86,13 +90,13 @@ export default function YearSummary({ stores, years, defYear, defScope, owner, n
       {err && <Alert tone="red">{err}</Alert>}
       {data && !stale && open && <Loaded data={data} owner={owner} onPublish={setPub} onReload={() => load(data.year, data.scope)} />}
       {pub && data && (
-        <PublishDialog data={data} cat={pub} nextMonth={nextMonth} onClose={() => setPub(null)} onDone={() => { setPub(null); load(data.year, data.scope); }} />
+        <PublishDialog data={data} cat={pub} nextMonth={nextMonth} staff={staff} onClose={() => setPub(null)} onDone={() => { setPub(null); load(data.year, data.scope); }} />
       )}
     </Card>
   );
 }
 
-function Loaded({ data, owner, onPublish, onReload }: { data: Data; owner: boolean; onPublish: (c: YearCat) => void; onReload: () => void }) {
+function Loaded({ data, owner, onPublish, onReload }: { data: Data; owner: boolean; onPublish: (c: YearCat | "custom") => void; onReload: () => void }) {
   const t = data.totals;
   const tiles: [string, string, string?][] = [
     ["Tổng lương (thực nhận)", tr(t.income)],
@@ -106,7 +110,7 @@ function Loaded({ data, owner, onPublish, onReload }: { data: Data; owner: boole
     ["Thu ngân thất thoát", t.loss ? `-${tr(t.loss)}` : "0đ", "text-danger"],
   ];
   const [unBusy, setUnBusy] = useState<string>("");
-  const unpublish = async (c: YearCat) => {
+  const unpublish = async (c: string) => {
     if (!confirm("Huỷ công bố mục này? Popup sẽ bị gỡ, khoản thưởng đã tạo bị xoá (trừ tháng lương đã trả).")) return;
     setUnBusy(c);
     try {
@@ -145,10 +149,9 @@ function Loaded({ data, owner, onPublish, onReload }: { data: Data; owner: boole
           return (
             <Section key={c.key} icon={c.icon} title={c.title} hint={c.hint} rows={data.ranks[c.key]} pos={c.pos}
               actions={
-                !c.pos ? (
-                  <span className="text-[11px] text-ink/50">chỉ admin xem</span>
-                ) : award ? (
+                award ? (
                   <span className="flex flex-wrap items-center justify-end gap-1 text-[11px]">
+                    {award.title !== c.title && <span className="w-full text-right text-ink/60">“{award.title}”</span>}
                     <Badge tone="green">✓ Đã công bố {award.publishedAt ? new Date(award.publishedAt).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" }) : ""}</Badge>
                     {award.winners.some((w) => w.bonus) && <span className="text-ink/60">thưởng {tr(award.winners.reduce((s, w) => s + w.bonus, 0))}</span>}
                     <span className="text-ink/60">{award.public ? "· công khai" : "· không công khai"}</span>
@@ -159,8 +162,8 @@ function Loaded({ data, owner, onPublish, onReload }: { data: Data; owner: boole
                     )}
                   </span>
                 ) : owner ? (
-                  <button type="button" disabled={!data.ranks[c.key].length} onClick={() => onPublish(c.key)} className="rounded-lg bg-secondary px-2.5 py-1 text-xs font-bold text-white disabled:opacity-40">
-                    📣 Công bố
+                  <button type="button" disabled={!data.ranks[c.key].length} onClick={() => onPublish(c.key)} className={cn("rounded-lg px-2.5 py-1 text-xs font-bold text-white disabled:opacity-40", c.pos ? "bg-secondary" : "bg-warn")} title={c.pos ? undefined : "Vinh danh cho vui"}>
+                    {c.pos ? "📣 Công bố" : "😄 Công bố cho vui"}
                   </button>
                 ) : null
               }
@@ -168,6 +171,45 @@ function Loaded({ data, owner, onPublish, onReload }: { data: Data; owner: boole
           );
         })}
       </div>
+
+      {/* Vinh danh riêng: admin tự đặt tên, chọn nhân viên bất kỳ – áp dụng toàn chuỗi */}
+      <section className="rounded-xl bg-cream p-3 ring-1 ring-line">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="font-bold text-accent">✨ Vinh danh riêng</p>
+            <p className="text-[11px] text-ink/55">Tự đặt tên (VD “Nụ cười thân thiện”, “Hỗ trợ đồng đội”), chọn nhân viên bất kỳ – áp dụng toàn chuỗi</p>
+          </div>
+          {owner && (
+            <button type="button" onClick={() => onPublish("custom")} className="rounded-lg bg-secondary px-2.5 py-1 text-xs font-bold text-white">
+              ➕ Tạo vinh danh
+            </button>
+          )}
+        </div>
+        {(() => {
+          const list = data.awards.filter((a) => a.category.startsWith("custom:"));
+          if (!list.length) return <p className="mt-1.5 text-sm text-ink/50">Chưa có vinh danh riêng năm {data.year}.</p>;
+          return (
+            <ul className="mt-2 space-y-2">
+              {list.map((a) => (
+                <li key={a.category} className="rounded-lg bg-card p-2 text-sm ring-1 ring-line">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <b>{a.icon} {a.title}</b>
+                    <Badge tone="green">✓ Đã công bố {a.publishedAt ? new Date(a.publishedAt).toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit" }) : ""}</Badge>
+                    {a.winners.some((w) => w.bonus) && <span className="text-[11px] text-ink/60">thưởng {tr(a.winners.reduce((s, w) => s + w.bonus, 0))}</span>}
+                    <span className="text-[11px] text-ink/60">{a.public ? "· công khai toàn chuỗi" : "· không công khai"}</span>
+                    {owner && (
+                      <button type="button" disabled={unBusy === a.category} onClick={() => unpublish(a.category)} className="ml-auto text-[11px] text-danger underline">
+                        {unBusy === a.category ? "Đang huỷ…" : "Huỷ công bố"}
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-xs text-ink/70">🏅 {a.winners.map((w) => w.name).join(", ")}</p>
+                </li>
+              ))}
+            </ul>
+          );
+        })()}
+      </section>
 
       <details className="rounded-xl bg-cream p-3 ring-1 ring-line">
         <summary className="cursor-pointer font-semibold text-accent">📋 Bảng đầy đủ từng nhân viên ({data.people.length})</summary>
@@ -230,7 +272,7 @@ function Section({ icon, title, hint, rows, pos, actions }: { icon: string; titl
         <ol className="mt-1.5 space-y-1">
           {shown.map((r, i) => (
             <li key={r.userId} className="flex items-baseline gap-2 text-sm">
-              <span className="w-6 shrink-0 text-center">{pos ? (MEDAL[i] ?? `${i + 1}.`) : `${i + 1}.`}</span>
+              <span className="w-6 shrink-0 text-center">{MEDAL[i] ?? `${i + 1}.`}</span>
               <b className="min-w-0 truncate">{r.name}</b>
               <span className="ml-auto shrink-0 text-xs text-ink/70 tabular-nums">{r.line}</span>
             </li>
@@ -246,10 +288,20 @@ function Section({ icon, title, hint, rows, pos, actions }: { icon: string; titl
   );
 }
 
-function PublishDialog({ data, cat, nextMonth, onClose, onDone }: { data: Data; cat: YearCat; nextMonth: string; onClose: () => void; onDone: () => void }) {
-  const meta = YEAR_CATS.find((c) => c.key === cat)!;
-  const top = data.ranks[cat].slice(0, 5);
-  const [picked, setPicked] = useState<Set<string>>(() => new Set(top.slice(0, 1).map((r) => r.userId)));
+function PublishDialog({ data, cat, nextMonth, staff, onClose, onDone }: { data: Data; cat: YearCat | "custom"; nextMonth: string; staff: StaffPick[]; onClose: () => void; onDone: () => void }) {
+  const custom = cat === "custom";
+  const [cTitle, setCTitle] = useState("");
+  const [cIcon, setCIcon] = useState("🌟");
+  const [q, setQ] = useState("");
+  const base = custom ? null : YEAR_CATS.find((c) => c.key === cat)!;
+  const fun = !!base && !base.pos;
+  // mục có sẵn: sửa được tên giải (mục cho vui mặc định tên giải vui)
+  const [bTitle, setBTitle] = useState(base ? (base.fun ?? base.title) : "");
+  const meta = custom ? { icon: cIcon || "🌟", title: cTitle.trim() || "Vinh danh" } : { icon: base!.icon, title: bTitle.trim() || base!.title };
+  // mục có sẵn: top 5 xếp hạng · vinh danh riêng: mọi nhân viên đang làm cả chuỗi (không xếp hạng)
+  const top: { userId: string; name: string; store?: string }[] = custom ? staff.map((s) => ({ userId: s.id, name: s.name, store: s.store })) : data.ranks[cat].slice(0, 5);
+  const rankOf = (id: string) => (custom ? 0 : top.findIndex((x) => x.userId === id) + 1);
+  const [picked, setPicked] = useState<Set<string>>(() => new Set(custom ? [] : top.slice(0, 1).map((r) => r.userId)));
   const [withBonus, setWithBonus] = useState(false);
   const [bonus, setBonus] = useState<Record<string, string>>({});
   const [month, setMonth] = useState(nextMonth);
@@ -263,7 +315,10 @@ function PublishDialog({ data, cat, nextMonth, onClose, onDone }: { data: Data; 
     const k = /k$/.test(t) ? 1000 : /tr$/.test(t) ? 1_000_000 : 1;
     return Math.round((Number(t.replace(/[^\d.,]/g, "").replace(/\./g, "").replace(",", ".")) || 0) * k);
   };
-  const defMsg = `Chúc mừng ${chosen.map((r) => r.name).join(", ") || "…"} – ${meta.title.toLowerCase()} năm ${data.year}! 🎉`;
+  const who = chosen.map((r) => r.name).join(", ") || "…";
+  const defMsg = fun
+    ? `Xin chúc mừng ${who} đã xuất sắc giành "${meta.title}" năm ${data.year}! Năm sau cố gắng "mất giải" nhé 😄`
+    : `Chúc mừng ${who} – ${meta.title.toLowerCase()} năm ${data.year}! 🎉`;
   const submit = async () => {
     setBusy(true);
     setErr("");
@@ -272,10 +327,11 @@ function PublishDialog({ data, cat, nextMonth, onClose, onDone }: { data: Data; 
         year: data.year,
         scope: data.scope,
         category: cat,
-        winners: chosen.map((w) => ({ userId: w.userId, rank: top.findIndex((x) => x.userId === w.userId) + 1, bonus: withBonus ? num(bonus[w.userId]) : 0 })),
+        winners: chosen.map((w) => ({ userId: w.userId, rank: rankOf(w.userId), bonus: withBonus ? num(bonus[w.userId]) : 0 })),
         bonusMonth: month,
         public: isPublic,
         message: msg.trim() || defMsg,
+        ...(custom ? { title: cTitle, icon: cIcon } : { title: bTitle }),
       });
       if (r.error) setErr(r.error);
       else onDone();
@@ -288,16 +344,32 @@ function PublishDialog({ data, cat, nextMonth, onClose, onDone }: { data: Data; 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-shade/40 p-4 sm:items-center" onClick={() => !busy && onClose()}>
       <div role="dialog" aria-modal="true" className="w-full max-w-lg space-y-3 rounded-2xl bg-card p-5 text-sm shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <h3 className="text-base font-bold text-accent">📣 Công bố: {meta.icon} {meta.title} {data.year}</h3>
+        <h3 className="text-base font-bold text-accent">📣 {custom ? "Tạo vinh danh riêng (toàn chuỗi)" : "Công bố"}: {meta.icon} {meta.title} {data.year}</h3>
+        {!custom && (
+          <label className="block">
+            <span className="text-xs font-semibold text-ink/60">Tên giải{fun ? " (vinh danh cho vui)" : ""}</span>
+            <Input value={bTitle} onChange={(e) => setBTitle(e.target.value)} maxLength={60} />
+          </label>
+        )}
+        {custom && (
+          <div className="grid grid-cols-[4.5rem_1fr] gap-2">
+            <Input value={cIcon} onChange={(e) => setCIcon(e.target.value)} maxLength={8} className="text-center text-lg" title="Biểu tượng (emoji)" />
+            <Input value={cTitle} onChange={(e) => setCTitle(e.target.value)} maxLength={60} placeholder="Tên vinh danh – VD Nụ cười thân thiện nhất" autoFocus />
+          </div>
+        )}
         <div>
-          <p className="mb-1 font-semibold">Chọn người được vinh danh</p>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            {top.map((r, i) => (
-              <label key={r.userId} className="flex items-center gap-1.5">
-                <input type="checkbox" checked={picked.has(r.userId)} onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(r.userId); else n.delete(r.userId); return n; })} className="accent-secondary" />
-                {MEDAL[i] ?? `${i + 1}.`} {r.name}
-              </label>
-            ))}
+          <p className="mb-1 font-semibold">Chọn người được vinh danh{custom ? ` (${chosen.length} đã chọn)` : ""}</p>
+          {custom && <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm tên…" className="mb-1.5 !py-1" />}
+          <div className={cn("flex flex-wrap gap-x-4 gap-y-1", custom && "max-h-48 overflow-y-auto rounded-lg bg-cream p-2")}>
+            {top
+              .filter((r) => !custom || !q.trim() || picked.has(r.userId) || r.name.toLowerCase().includes(q.trim().toLowerCase()))
+              .map((r, i) => (
+                <label key={r.userId} className="flex items-center gap-1.5">
+                  <input type="checkbox" checked={picked.has(r.userId)} onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(r.userId); else n.delete(r.userId); return n; })} className="accent-secondary" />
+                  {custom ? "🏅" : (MEDAL[i] ?? `${i + 1}.`)} {r.name}
+                  {custom && r.store && <span className="text-[11px] text-ink/50">· {r.store}</span>}
+                </label>
+              ))}
           </div>
         </div>
         <div className="space-y-2 rounded-xl bg-cream p-3">
@@ -323,7 +395,7 @@ function PublishDialog({ data, cat, nextMonth, onClose, onDone }: { data: Data; 
         </div>
         <div className="space-y-2 rounded-xl bg-cream p-3">
           <label className="flex items-center gap-2 font-semibold">
-            <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} className="accent-secondary" /> Công khai cho toàn nhân viên{data.scope !== "all" ? ` (${data.scopeName})` : ""}
+            <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} className="accent-secondary" /> Công khai cho toàn nhân viên{!custom && data.scope !== "all" ? ` (${data.scopeName})` : " (cả chuỗi)"}
           </label>
           {isPublic && <Input value={msg} onChange={(e) => setMsg(e.target.value)} placeholder={defMsg} maxLength={300} />}
           <p className="text-[11px] text-ink/60">{isPublic ? "Nhân viên thấy popup 1 lần khi mở app." : "Không hiện popup – chỉ ghi khoản thưởng (nếu có)."}</p>
@@ -331,13 +403,13 @@ function PublishDialog({ data, cat, nextMonth, onClose, onDone }: { data: Data; 
         {isPublic && (
           <div>
             <p className="mb-1 text-xs font-semibold text-ink/60">Xem trước popup</p>
-            <AwardCard year={data.year} icon={meta.icon} title={meta.title} winners={chosen.map((r) => ({ name: r.name, rank: top.findIndex((x) => x.userId === r.userId) + 1 }))} message={msg.trim() || defMsg} />
+            <AwardCard year={data.year} icon={meta.icon} title={meta.title} winners={chosen.map((r) => ({ name: r.name, rank: rankOf(r.userId) }))} message={msg.trim() || defMsg} />
           </div>
         )}
         {err && <Alert tone="red">{err}</Alert>}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose} disabled={busy}>Huỷ</Button>
-          <Button onClick={submit} loading={busy} disabled={!chosen.length} loadingText="Đang công bố…">📣 Công bố</Button>
+          <Button onClick={submit} loading={busy} disabled={!chosen.length || (custom && cTitle.trim().length < 2)} loadingText="Đang công bố…">📣 Công bố</Button>
         </div>
       </div>
     </div>,

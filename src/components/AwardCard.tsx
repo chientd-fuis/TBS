@@ -13,7 +13,7 @@ export function AwardCard({ year, icon, title, winners, message, myBonus }: { ye
         <p className="text-lg font-extrabold text-accent">{icon} {title}</p>
         <p className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-base font-bold">
           {winners.map((w) => (
-            <span key={w.name}>{MEDAL[w.rank - 1] ?? `${w.rank}.`} {w.name}</span>
+            <span key={w.name}>{w.rank ? (MEDAL[w.rank - 1] ?? `${w.rank}.`) : "🏅"} {w.name}</span>
           ))}
         </p>
         {message && <p className="text-sm text-ink/80">“{message}”</p>}

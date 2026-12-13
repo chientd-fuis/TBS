@@ -9,7 +9,7 @@ import { audit } from "@/lib/audit";
 import { BonusPenalty, User, YearAward, YearAwardSeen } from "@/lib/models";
 import { isMonthLocked } from "@/lib/attendance";
 import { computeYearSummary } from "@/lib/year-summary";
-import { yearCatOf, type YearSummary } from "@/lib/year-award-meta";
+import { isCustomCat, yearCatOf, type YearSummary } from "@/lib/year-award-meta";
 
 const YEAR_RE = /^\d{4}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
@@ -30,6 +30,9 @@ export type PublishInput = {
   bonusMonth: string;
   public: boolean;
   message: string;
+  /** category "custom" = vinh danh riêng: tên + icon admin đặt, áp dụng toàn chuỗi */
+  title?: string;
+  icon?: string;
 };
 
 /**
@@ -39,15 +42,22 @@ export type PublishInput = {
 async function publishYearAward__(input: PublishInput): Promise<{ ok?: boolean; error?: string }> {
   const admin = await assertOwner();
   await connectDB();
-  const cat = yearCatOf(input.category);
-  if (!cat || !cat.pos) return { error: "Mục này không công bố được" };
+  const custom = input.category === "custom";
+  const builtin = yearCatOf(input.category);
+  if (!custom && !builtin) return { error: "Mục này không công bố được" };
   if (!YEAR_RE.test(input.year)) return { error: "Năm không hợp lệ" };
-  const winners = (input.winners ?? []).filter((w) => Types.ObjectId.isValid(w.userId)).slice(0, 10);
+  // mục có sẵn: admin sửa được tên giải (mục "cho vui" mặc định tên giải vui)
+  const title = String(input.title ?? "").trim().slice(0, 60) || (custom ? "" : builtin!.title);
+  if (custom && title.length < 2) return { error: "Nhập tên vinh danh" };
+  const icon = custom ? String(input.icon ?? "").trim().slice(0, 8) || "🌟" : builtin!.icon;
+  const cat = { key: custom ? `custom:${Date.now().toString(36)}` : builtin!.key, title, icon };
+  const scope = custom ? "all" : input.scope; // vinh danh riêng: toàn chuỗi
+  const winners = (input.winners ?? []).filter((w) => Types.ObjectId.isValid(w.userId)).slice(0, custom ? 30 : 10);
   if (!winners.length) return { error: "Chọn ít nhất 1 người được vinh danh" };
   const withBonus = winners.filter((w) => Math.round(Number(w.bonus) || 0) > 0);
   if (withBonus.some((w) => Number(w.bonus) < 0 || Number(w.bonus) > 100_000_000)) return { error: "Tiền thưởng không hợp lệ" };
   if (withBonus.length && !MONTH_RE.test(input.bonusMonth)) return { error: "Chọn tháng lương ghi khoản thưởng" };
-  if (await YearAward.exists({ year: input.year, scope: input.scope, category: cat.key })) return { error: "Mục này đã công bố – huỷ công bố trước nếu muốn làm lại" };
+  if (await YearAward.exists({ year: input.year, scope, category: cat.key })) return { error: "Mục này đã công bố – huỷ công bố trước nếu muốn làm lại" };
 
   const users = new Map((await User.find({ _id: { $in: winners.map((w) => w.userId) } }).select("name storeId").lean()).map((u) => [String(u._id), u]));
   // tháng lương đã trả → không thêm thưởng được
@@ -71,7 +81,7 @@ async function publishYearAward__(input: PublishInput): Promise<{ ok?: boolean; 
         date: `${input.bonusMonth}-01`,
         month: input.bonusMonth,
         amountVnd: bonus,
-        content: `Tổng kết năm ${input.year} – ${cat.title}${w.rank ? ` (hạng ${w.rank})` : ""}`,
+        content: `Tổng kết năm ${input.year} – ${cat.title}${w.rank ? ` (hạng ${w.rank})` : ""}`.slice(0, 200),
         createdBy: actor.name,
       });
       bonusId = bp._id;
@@ -80,8 +90,9 @@ async function publishYearAward__(input: PublishInput): Promise<{ ok?: boolean; 
   }
   await YearAward.create({
     year: input.year,
-    scope: input.scope,
+    scope,
     category: cat.key,
+    ...(custom ? { title: cat.title, icon: cat.icon } : cat.title !== builtin!.title ? { title: cat.title } : {}),
     winners: saved,
     bonusMonth: withBonus.length ? input.bonusMonth : undefined,
     public: !!input.public,
@@ -89,7 +100,8 @@ async function publishYearAward__(input: PublishInput): Promise<{ ok?: boolean; 
     publishedAt: new Date(),
     publishedBy: actor.name,
   });
-  await audit(actor, "yearAward.publish", { type: "YearAward", id: `${input.year}|${input.scope}|${cat.key}` }, null, {
+  await audit(actor, "yearAward.publish", { type: "YearAward", id: `${input.year}|${scope}|${cat.key}` }, null, {
+    title: cat.title,
     winners: saved.map((s) => ({ name: s.name, rank: s.rank, bonus: s.bonus })),
     public: !!input.public,
   });
@@ -102,7 +114,8 @@ async function publishYearAward__(input: PublishInput): Promise<{ ok?: boolean; 
 async function unpublishYearAward__(year: string, scope: string, category: string): Promise<{ ok?: boolean; error?: string; kept?: number }> {
   const admin = await assertOwner();
   await connectDB();
-  const a = await YearAward.findOne({ year, scope, category });
+  // vinh danh riêng luôn lưu ở phạm vi toàn chuỗi
+  const a = await YearAward.findOne({ year, scope: isCustomCat(category) ? "all" : scope, category });
   if (!a) return { error: "Mục này chưa công bố" };
   let kept = 0;
   for (const w of a.winners ?? []) {

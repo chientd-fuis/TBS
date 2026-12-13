@@ -2,7 +2,7 @@ import { Types } from "mongoose";
 import { connectDB } from "./db";
 import { Attendance, BonusPenalty, PayrollItem, RevenueGap, ShiftClosing, Store, User, YearAward } from "./models";
 import { payStoreFilter } from "./attendance";
-import { YEAR_CATS, type YearCat, type YearPerson, type YearSummary } from "./year-award-meta";
+import { isCustomCat, yearCatOf, type YearPerson, type YearSummary } from "./year-award-meta";
 
 /*
  * Tổng kết năm (Bảng lương → Tổng kết năm): chỉ tính khi admin bấm "Xem tổng kết năm".
@@ -93,7 +93,8 @@ export async function computeYearSummary(year: string, scope: string): Promise<Y
   const sum = (k: keyof YearPerson) => people.reduce((t, p) => t + (Number(p[k]) || 0), 0);
   const shifts = sum("shifts");
   const late = sum("late");
-  const awards = await YearAward.find({ year, scope }).lean();
+  // mục theo phạm vi đang xem + vinh danh riêng (luôn toàn chuỗi)
+  const awards = await YearAward.find({ year, $or: [{ scope }, { scope: "all", category: /^custom:/ }] }).sort({ publishedAt: 1 }).lean();
   return {
     year,
     scope,
@@ -112,9 +113,11 @@ export async function computeYearSummary(year: string, scope: string): Promise<Y
     people,
     ranks,
     awards: awards
-      .filter((a) => YEAR_CATS.some((c) => c.key === a.category))
+      .filter((a) => isCustomCat(a.category) || yearCatOf(a.category))
       .map((a) => ({
-        category: a.category as YearCat,
+        category: a.category,
+        title: a.title || yearCatOf(a.category)?.title || "",
+        icon: a.icon || yearCatOf(a.category)?.icon || "🏆",
         public: !!a.public,
         message: a.message ?? "",
         bonusMonth: a.bonusMonth ?? "",

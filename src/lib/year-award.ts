@@ -35,8 +35,8 @@ export async function pendingYearAwards(user: { _id: Types.ObjectId; storeId?: T
       return {
         id: String(a._id),
         year: a.year,
-        icon: cat?.icon ?? "🏆",
-        title: cat?.title ?? a.category,
+        icon: a.icon || cat?.icon || "🏆",
+        title: a.title || cat?.title || "Vinh danh",
         winners: ws.map((w) => ({ name: w.name ?? "?", rank: w.rank ?? 0 })),
         message: a.message ?? "",
         ...(mine && a.bonusMonth ? { myBonus: { amount: mine.bonus ?? 0, month: a.bonusMonth } } : {}),

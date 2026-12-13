@@ -328,6 +328,11 @@ export default async function PayrollAdmin({ searchParams }: { searchParams: Pro
         defScope="all"
         owner={admin.kind === "OWNER"}
         nextMonth={localMonth(new Date(), tz)}
+        staff={(await User.find({ status: "ACTIVE", adminStaff: { $ne: true } }).select("name storeId").sort({ name: 1 }).lean()).map((u) => ({
+          id: String(u._id),
+          name: u.name || "?",
+          store: stores.find((s) => String(s._id) === String(u.storeId))?.name.replace(/^TBS\s*/i, "") ?? "",
+        }))}
       />
 
       {payroll?.status === "PAID" && (

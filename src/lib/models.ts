@@ -1348,7 +1348,9 @@ const YearAwardSchema = new Schema(
   {
     year: { type: String, required: true }, // "2026"
     scope: { type: String, required: true }, // "all" = cả chuỗi | storeId
-    category: { type: String, required: true }, // ontime | hours | income | bonus | cashier (lib/year-award-meta.ts)
+    category: { type: String, required: true }, // ontime | hours | income | bonus | cashier (lib/year-award-meta.ts) | custom:<id> = vinh danh riêng (toàn chuỗi)
+    title: String, // vinh danh riêng: tên mục admin tự đặt
+    icon: String, // vinh danh riêng: emoji
     winners: [{ _id: false, userId: Schema.Types.ObjectId, name: String, rank: Number, bonus: Number, bonusId: Schema.Types.ObjectId, line: String }],
     bonusMonth: String, // YYYY-MM – tháng lương ghi khoản thưởng
     public: { type: Boolean, default: false }, // công khai → popup cho toàn nhân viên (trong phạm vi)

@@ -1,23 +1,25 @@
 /*
  * Tổng kết năm – danh sách mục (dùng chung server + trình duyệt, không import gì chạy server).
- * pos = mục tích cực: có nút Công bố (kèm thưởng / công khai popup toàn nhân viên).
- * neg = mục tiêu cực: chỉ admin xem, không công bố (tránh làm nhân viên mất mặt).
+ * Mọi mục đều có nút Công bố (kèm thưởng / công khai popup toàn nhân viên).
+ * pos = mục tích cực · neg (pos: false) = mục "vinh danh cho vui": công bố dưới tên giải vui (fun), admin sửa được tên.
  */
 export type YearCat = "ontime" | "hours" | "income" | "bonus" | "cashier" | "late" | "missout" | "penalty" | "loss";
 
-export const YEAR_CATS: { key: YearCat; icon: string; title: string; hint: string; pos: boolean }[] = [
+export const YEAR_CATS: { key: YearCat; icon: string; title: string; hint: string; pos: boolean; fun?: string }[] = [
   { key: "ontime", icon: "⏰", title: "Đúng giờ nhất", hint: "Tỉ lệ ca vào đúng giờ (từ 20 ca trở lên)", pos: true },
   { key: "hours", icon: "💪", title: "Chăm chỉ nhất", hint: "Nhiều giờ công nhất cả năm", pos: true },
   { key: "income", icon: "💰", title: "Thu nhập cao nhất", hint: "Tổng thực nhận các bảng lương trong năm", pos: true },
   { key: "bonus", icon: "🎁", title: "Được thưởng nhiều nhất", hint: "Tổng tiền thưởng trong năm", pos: true },
   { key: "cashier", icon: "🧾", title: "Thu ngân chuẩn nhất", hint: "Chốt từ 10 ca trở lên, ít lệch két nhất", pos: true },
-  { key: "late", icon: "🐢", title: "Đi muộn nhiều nhất", hint: "Số ca vào muộn", pos: false },
-  { key: "missout", icon: "🚪", title: "Quên check-out nhiều nhất", hint: "Số lượt quên check-out", pos: false },
-  { key: "penalty", icon: "⚠", title: "Bị phạt nhiều nhất", hint: "Tổng tiền phạt trong năm", pos: false },
-  { key: "loss", icon: "💸", title: "Thu ngân thất thoát nhiều nhất", hint: "Tổng tiền thiếu két chia theo ca người chốt", pos: false },
+  { key: "late", icon: "🐢", title: "Đi muộn nhiều nhất", hint: "Số ca vào muộn", pos: false, fun: "Giải Rùa Vàng – đi muộn nhiều nhất" },
+  { key: "missout", icon: "🚪", title: "Quên check-out nhiều nhất", hint: "Số lượt quên check-out", pos: false, fun: "Giải Quên Đường Về – quên check-out nhiều nhất" },
+  { key: "penalty", icon: "⚠", title: "Bị phạt nhiều nhất", hint: "Tổng tiền phạt trong năm", pos: false, fun: "Giải Nhà Tài Trợ Quỹ Phạt" },
+  { key: "loss", icon: "💸", title: "Thu ngân thất thoát nhiều nhất", hint: "Tổng tiền thiếu két chia theo ca người chốt", pos: false, fun: "Giải Két Bay – thất thoát nhiều nhất" },
 ];
 
 export const yearCatOf = (k: string) => YEAR_CATS.find((c) => c.key === k);
+/** Vinh danh riêng: admin tự tạo (tên + icon), chọn nhân viên bất kỳ – luôn áp dụng TOÀN CHUỖI */
+export const isCustomCat = (k: string) => k.startsWith("custom:");
 
 /** Số liệu cả năm của 1 nhân viên */
 export type YearPerson = {
@@ -45,7 +47,9 @@ export type YearSummary = {
   /** xếp hạng từng mục: userId + dòng mô tả */
   ranks: Record<YearCat, { userId: string; name: string; line: string }[]>;
   awards: {
-    category: YearCat;
+    category: string; // YearCat | custom:<id>
+    title: string;
+    icon: string;
     public: boolean;
     message: string;
     bonusMonth: string;
