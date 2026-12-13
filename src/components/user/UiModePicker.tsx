@@ -53,7 +53,7 @@ export default function UiModePicker({ compact: c0, motion: m0, save }: { compac
           <LayoutPanelTop size={20} aria-hidden />
         </span>
         <div className="min-w-0 flex-1">
-          <div id="ui-compact-label" className="text-[15px] font-bold">Chế độ Gọn</div>
+          <div id="ui-compact-label" className="text-[15px] font-bold">Chế độ hoạt ảnh</div>
           <div className="text-xs text-ink/60">{compact ? "Bật · đầu trang thấp, chấm công nổi bật, menu thanh nổi" : "Tắt · giao diện đầy đủ như cũ"}</div>
         </div>
         <button
