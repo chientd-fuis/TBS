@@ -6,6 +6,7 @@ import { cn } from "@/lib/format";
 // owner = chỉ Admin Tổng; perm = quyền Admin Tổng cấp cho admin (lib/permissions.ts)
 const TABS: { href: string; label: string; owner?: boolean; perm?: string }[] = [
   { href: "/admin/finance", label: "Lãi lỗ", owner: true },
+  { href: "/admin/finance/overview", label: "Tổng quan", owner: true },
   { href: "/admin/finance/revenue", label: "Doanh thu theo ngày", perm: "finance.revenue" },
   { href: "/admin/finance/shift-expenses", label: "Chi phí trong ca", perm: "finance.shiftExpenses" },
   { href: "/admin/finance/expenses", label: "Bill / chuyển khoản", perm: "finance.bills" },
