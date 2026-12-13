@@ -47,6 +47,43 @@ async function fileToJpeg(file: File, maxSide = 2400): Promise<string> {
   }
 }
 
+/** Nén lại ảnh (data URL) nhỏ hơn – dùng khi gửi Telegram (ảnh gốc 2400px giữ cho AI đọc). */
+async function shrinkDataUrl(data: string, maxSide: number, quality: number): Promise<string> {
+  const img = await new Promise<HTMLImageElement>((res, rej) => {
+    const i = new Image();
+    i.onload = () => res(i);
+    i.onerror = () => rej(new Error("Không nén được ảnh"));
+    i.src = data;
+  });
+  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement("canvas");
+  c.width = Math.round(img.naturalWidth * scale);
+  c.height = Math.round(img.naturalHeight * scale);
+  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", quality);
+}
+
+/** Ảnh gửi kèm Telegram: request tối đa ~4MB → nén dần cho vừa (không bỏ ảnh), kể cả ảnh AI đọc lỗi. */
+const PHOTO_BUDGET = 3_300_000;
+async function photosForSend(all: string[]): Promise<string[]> {
+  const total = (a: string[]) => a.reduce((s, p) => s + p.length, 0);
+  if (total(all) <= PHOTO_BUDGET) return all;
+  for (const [side, q] of [[1800, 0.75], [1400, 0.7], [1100, 0.6], [900, 0.55], [700, 0.5]] as const) {
+    const out = await Promise.all(all.map((p) => shrinkDataUrl(p, side, q).catch(() => p)));
+    if (total(out) <= PHOTO_BUDGET) return out;
+  }
+  // vẫn quá nặng (rất nhiều ảnh) → giữ những ảnh đầu vừa giới hạn
+  const small = await Promise.all(all.map((p) => shrinkDataUrl(p, 700, 0.5).catch(() => p)));
+  const kept: string[] = [];
+  let s = 0;
+  for (const p of small) {
+    if (s + p.length > PHOTO_BUDGET) break;
+    kept.push(p);
+    s += p.length;
+  }
+  return kept;
+}
+
 let seq = 0;
 const newKey = () => `r${++seq}`;
 
@@ -143,11 +180,10 @@ export default function StatementImport({ today, ocrEnabled }: { stores?: StoreO
   const save = async () => {
     setBusy(true);
     setMsg(null);
-    // ảnh gửi kèm Telegram: request tối đa ~4MB → ảnh quá nặng thì chỉ gửi danh sách
-    let photos = imgs.map((i) => i.data);
-    const size = photos.reduce((s, p) => s + p.length, 0);
-    const dropPhotos = size > 3_500_000;
-    if (dropPhotos) photos = [];
+    // gửi kèm TẤT CẢ ảnh đã chọn (kể cả ảnh AI đọc lỗi → nhập tay), nén cho vừa request
+    const all = imgs.map((i) => i.data);
+    const photos = await photosForSend(all);
+    const dropped = all.length - photos.length;
     const r = await fetch("/api/admin/expenses/bulk", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -168,7 +204,7 @@ export default function StatementImport({ today, ocrEnabled }: { stores?: StoreO
     const j = r ? await r.json().catch(() => ({})) : { error: "Lỗi mạng" };
     setBusy(false);
     if (!r || !r.ok) return setMsg({ tone: "red", text: j.error || "Lưu thất bại" });
-    setMsg({ tone: j.telegram === "SENT" ? "green" : "orange", text: `${j.message}${dropPhotos ? " (Ảnh quá nặng nên chỉ gửi danh sách, không kèm ảnh.)" : ""}` });
+    setMsg({ tone: j.telegram === "SENT" ? "green" : "orange", text: `${j.message}${dropped ? ` (Ảnh quá nhiều/nặng: bỏ bớt ${dropped} ảnh cuối.)` : ""}` });
     setImgs([]);
     setRows([]);
     seen.current.clear();

@@ -75,12 +75,27 @@ export async function POST(req: Request) {
       );
       try {
         const msgIds: number[] = [];
+        let textSent = false;
         if (photos.length) {
           // caption ảnh tối đa 1024 ký tự → dài thì gửi ảnh (dòng tiêu đề) + tin nhắn chữ đầy đủ
           const short = caption.length <= 1000;
-          msgIds.push(...(await sendPhotosToTelegram(chat, photos.map(dataUrlToBuffer), short ? caption : caption.split("\n")[0])));
-          if (!short) msgIds.push(await sendTelegramText(chat, caption.slice(0, 4000)));
-        } else msgIds.push(await sendTelegramText(chat, caption.slice(0, 4000)));
+          const bufs = photos.map(dataUrlToBuffer);
+          try {
+            msgIds.push(...(await sendPhotosToTelegram(chat, bufs, short ? caption : caption.split("\n")[0])));
+            textSent = short;
+          } catch (e) {
+            // gửi cả album lỗi → thử từng ảnh (ảnh nào lỗi thì bỏ qua), danh sách vẫn gửi bằng tin chữ bên dưới
+            console.error("[expenses/bulk] gửi album ảnh lỗi:", (e as Error).message);
+            for (const [i, b] of bufs.entries()) {
+              try {
+                msgIds.push(...(await sendPhotosToTelegram(chat, [b], `Ảnh bill ${i + 1}/${bufs.length}`)));
+              } catch (e2) {
+                console.error("[expenses/bulk] gửi ảnh lỗi:", (e2 as Error).message);
+              }
+            }
+          }
+        }
+        if (!textSent) msgIds.push(await sendTelegramText(chat, caption.slice(0, 4000)));
         telegram = "SENT";
         await Expense.updateMany({ _id: { $in: ids } }, { $set: { "telegram.status": "SENT", "telegram.messageIds": msgIds } });
       } catch (e) {
