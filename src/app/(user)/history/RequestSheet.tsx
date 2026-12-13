@@ -294,7 +294,8 @@ export default function RequestSheet({
   const eIssue = spanIssue(eSpan);
   const inDiff = att ? (toMin(att.inTime) ?? 0) - (toMin(eIn) ?? toMin(att.inTime) ?? 0) : 0;
   const changed = !!att && (normalizeTime(eIn) !== att.inTime || (normalizeTime(eOut) || null) !== att.outTime);
-  const picks = [...atts].sort((a, b) => Number(b.status === "MISSING_CHECKOUT" && usable(b)) - Number(a.status === "MISSING_CHECKOUT" && usable(a)));
+  // lượt tháng đã trả lương: không hiện trong danh sách chọn sửa (vẫn giữ trong atts để tab chấm bù kiểm tra trùng)
+  const picks = atts.filter((a) => !a.locked).sort((a, b) => Number(b.status === "MISSING_CHECKOUT" && usable(b)) - Number(a.status === "MISSING_CHECKOUT" && usable(a)));
   const shown = showAll ? picks : picks.slice(0, 8);
 
   /** Về trạng thái ban đầu: cả tab Quên chấm công lẫn Sửa giờ (giờ, lý do, lượt đã chọn, ngày) */
@@ -499,7 +500,7 @@ export default function RequestSheet({
               <>
                 <p className="text-sm font-semibold">Chọn lượt cần sửa</p>
                 {picks.length === 0 ? (
-                  <p className="rounded-xl bg-card px-3 py-3 text-sm text-ink/70 ring-1 ring-line">Chưa có lượt chấm công nào trong tháng này và tháng trước.</p>
+                  <p className="rounded-xl bg-card px-3 py-3 text-sm text-ink/70 ring-1 ring-line">Không có lượt nào sửa được (tháng này và tháng trước chưa trả lương).</p>
                 ) : (
                   <div className="flex flex-col gap-2">
                     {shown.map((a) => {
@@ -524,8 +525,6 @@ export default function RequestSheet({
                           </span>
                           {a.pending ? (
                             <span className="whitespace-nowrap rounded-full bg-wait-bg px-2 py-0.5 text-xs font-semibold text-wait-fg">Đang chờ duyệt</span>
-                          ) : a.locked ? (
-                            <span className="whitespace-nowrap rounded-full bg-mute-bg px-2 py-0.5 text-xs font-semibold">Đã trả lương</span>
                           ) : a.status === "OPEN" ? (
                             <span className="whitespace-nowrap rounded-full bg-primary-light px-2 py-0.5 text-xs font-semibold">Đang trong ca</span>
                           ) : missing ? (
@@ -546,7 +545,7 @@ export default function RequestSheet({
                     )}
                   </div>
                 )}
-                <p className="text-xs leading-relaxed text-ink/70">Lượt quên check-out luôn ở trên cùng. Chỉ hiện tháng này và tháng trước; lượt đang chờ duyệt hoặc tháng đã trả lương không chọn được.</p>
+                <p className="text-xs leading-relaxed text-ink/70">Lượt quên check-out luôn ở trên cùng. Chỉ hiện tháng này và tháng trước, không hiện lượt tháng đã trả lương; lượt đang chờ duyệt không chọn được.</p>
                 <p className="rounded-xl bg-card px-3 py-2.5 text-[13px] leading-relaxed ring-1 ring-line">
                   Không thấy lượt nào cho ca bạn đã làm? Đó là quên chấm công → dùng tab{" "}
                   <button type="button" onClick={() => setTab("MISSING")} className="font-bold text-accent underline">
