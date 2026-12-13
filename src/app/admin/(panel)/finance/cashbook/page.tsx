@@ -143,12 +143,14 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
   //  - đã đếm: các ngày đã tích ở Đếm tiền (số chốt ca, đã sửa theo số đếm nếu có)
   //  - các mục sổ quỹ ở ô Tiền mặt (rút, bổ sung vốn, nộp / rút TM ↔ TK, phiếu chi tất toán TM) = số dư − toàn bộ doanh thu TM
   //  Tiền mặt thực tế = đã đếm ± các mục · Chưa lấy = sổ quỹ − thực tế = đúng tổng tiền các ngày chưa đếm ở các cơ sở
+  //  Hiển thị theo kỳ (không để số luỹ kế phình to): thực tế tồn cuối kỳ trước + đã đếm trong kỳ ± các mục trong kỳ.
   const allDays = [...dayRows.before, ...dayRows.within];
-  const countedTm = sumTm(allDays.filter(isTaken));
   const notTakenDays = allDays.filter((r) => !isTaken(r));
   const notTakenTm = sumTm(notTakenDays);
-  const tmMovesNet = fund.tm.balance - sumTm(allDays);
-  const realTm = countedTm + tmMovesNet;
+  const openReal = sumTm(dayRows.before.filter(isTaken)) + (fund.opening.tm - sumTm(dayRows.before));
+  const countedTm = sumTm(dayRows.within.filter(isTaken));
+  const tmMovesNet = fund.tm.balance - fund.opening.tm - sumTm(dayRows.within);
+  const realTm = openReal + countedTm + tmMovesNet;
   const pendingTm = fund.tm.balance - realTm; // = notTakenTm
   const nameOf = new Map(
     stores.map((s) => [String(s._id), s.name.replace(/^TBS\s*/i, "")]),
@@ -228,7 +230,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
           <FundBox
             title="💵 Tiền mặt"
             side={fund.tm}
-            sub={seeCount ? realTm : undefined}
+            sub={owner ? realTm : undefined}
             rows={!showHist ? [] : [
               [`Tiền mặt tồn đến ${prevEnd}`, owner ? fund.opening.tm : fund.opening.tm - fund.tm.transferOut + fund.tm.transferIn, 1],
               ["Doanh thu tiền mặt", fund.tm.revenue, 1],
@@ -238,13 +240,18 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
                 : []),
             ]}
             extra={
-              seeCountDetail && <div className="mt-2 border-t border-dashed border-line-strong pt-2 text-xs">
+              // chi tiết tiền mặt thực tế / chưa lấy: chỉ Admin Tổng
+              owner && <div className="mt-2 border-t border-dashed border-line-strong pt-2 text-xs">
+                <div className="flex items-center justify-between gap-2 text-ink/60">
+                  <span title="Tiền mặt thực tế cuối kỳ trước (chuyển sang kỳ này)">Thực tế tồn đến {prevEnd}</span>
+                  <span className="tabular-nums">{vnd(openReal)}</span>
+                </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-ink/70" title="Tiền mặt các ngày đã qua cơ sở lấy về và đếm (tích ở Đếm tiền), từ trước đến hết kỳ đang xem">✓ Tiền đã đếm (đến {dm(range.end)})</span>
+                  <span className="text-ink/70" title="Tiền mặt các ngày trong kỳ đã qua cơ sở lấy về và đếm (tích ở Đếm tiền)">✓ Tiền đã đếm trong {short} ({dm(range.start)} – {dm(range.end)})</span>
                   <b className="tabular-nums text-good">{vnd(countedTm)}</b>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-ink/70" title="Các mục ở ô Tiền mặt: đã rút, bổ sung vốn, nộp / rút TM ↔ TK, phiếu chi tất toán bằng tiền mặt (luỹ kế)">± Các mục sổ quỹ (rút, vốn, nộp / rút, phiếu chi)</span>
+                  <span className="text-ink/70" title="Các mục trong kỳ ở ô Tiền mặt: đã rút, bổ sung vốn, nộp / rút TM ↔ TK, phiếu chi tất toán bằng tiền mặt">± Các mục sổ quỹ trong {short} (rút, vốn, nộp / rút, phiếu chi)</span>
                   <b className={cn("tabular-nums", tmMovesNet < 0 ? "text-danger" : "text-good")}>
                     {tmMovesNet < 0 ? "−" : "+"}
                     {vnd(Math.abs(tmMovesNet))}
