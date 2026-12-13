@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { cn } from "@/lib/format";
+import { useNavGoing } from "@/components/useNavGoing";
+import LinkPending from "@/components/LinkPending";
 
 // owner = chỉ Admin Tổng; perm = quyền Admin Tổng cấp cho admin (lib/permissions.ts)
 const TABS: { href: string; label: string; owner?: boolean; perm?: string }[] = [
@@ -16,7 +17,8 @@ const TABS: { href: string; label: string; owner?: boolean; perm?: string }[] = 
 ];
 
 export default function FinanceTabs({ isOwner, perms = [] }: { isOwner: boolean; perms?: string[] }) {
-  const path = usePathname();
+  // chạm tab → sáng ngay, nội dung hiện khung chờ (finance/loading.tsx)
+  const { shown: path, go } = useNavGoing();
   return (
     <nav className="mb-4 flex gap-1 overflow-x-auto rounded-xl bg-card p-1 ring-1 ring-line">
       {TABS.filter((t) => isOwner || (!t.owner && (!t.perm || perms.includes(t.perm)))).map((t) => {
@@ -25,9 +27,12 @@ export default function FinanceTabs({ isOwner, perms = [] }: { isOwner: boolean;
           <Link
             key={t.href}
             href={t.href}
-            className={cn("shrink-0 rounded-lg px-3 py-1.5 text-sm whitespace-nowrap", active ? "bg-secondary font-bold text-white" : "text-ink/70 hover:bg-primary-light")}
+            onClick={(e) => go(t.href, e)}
+            aria-current={active ? "page" : undefined}
+            className={cn("relative shrink-0 rounded-lg px-3 py-1.5 text-sm whitespace-nowrap transition-colors duration-200", active ? "bg-secondary font-bold text-white" : "text-ink/70 hover:bg-primary-light")}
           >
             {t.label}
+            <LinkPending />
           </Link>
         );
       })}
