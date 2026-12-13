@@ -6,7 +6,17 @@ import { addDays, localTime, zonedToDate } from "./time";
  */
 
 export type BoardTpl = { id: string; name: string; startTime: string; endTime: string };
-export type BoardAssign = { id: string; userId: string; tplId: string; date: string; startTime: string; endTime: string };
+/** storeId: ca ở cơ sở KHÁC (Lịch của tôi – được xếp đi hỗ trợ) → xếp vào hàng ca gần giờ nhất, gắn tag "away" */
+export type BoardAssign = { id: string; userId: string; tplId: string; date: string; startTime: string; endTime: string; storeId?: string };
+
+/** Tên cơ sở viết tắt: "TBS Văn Phú" → "VP", "TBS Đô Nghĩa" → "ĐN", "Tiệm Bơ Sầu Geleximco" → "GE" (1 chữ → 2 ký tự đầu). */
+export function storeAbbr(name?: string | null) {
+  const rest = (name ?? "").normalize("NFC").replace(/^\s*(tbs|tiệm\s+bơ\s+sầu)\s*/i, "").trim();
+  const words = rest.split(/[\s\-_.]+/).filter(Boolean);
+  if (!words.length) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return words.slice(0, 3).map((w) => w[0]).join("").toUpperCase();
+}
 export type BoardAtt = {
   id: string;
   userId: string;
@@ -87,6 +97,25 @@ export function buildMonthBoard(input: {
   };
   const hm = (d?: Date | null) => (d ? localTime(d, tz).slice(0, 5) : undefined);
   const used = new Set<string>(); // lượt chấm công đã gắn vào ít nhất 1 ca có lịch
+  // ca ở cơ sở khác (đi hỗ trợ) → hàng ca của cơ sở này có giờ khớp nhất
+  const tplOf = (s: BoardAssign) => {
+    if (!s.storeId || s.storeId === storeId) return s.tplId;
+    const sw = win(s.date, s.startTime, s.endTime, tz);
+    let best = s.tplId;
+    let bestScore = -Infinity;
+    for (const t of templates) {
+      const w = win(s.date, t.startTime, t.endTime, tz);
+      const ov = overlap(sw, w);
+      const score = ov > 0 ? ov : -Math.abs(sw[0] - w[0]) / 1000;
+      if (score > bestScore) {
+        bestScore = score;
+        best = t.id;
+      }
+    }
+    return best;
+  };
+  const awayTag = (s: BoardAssign): BoardChip["tag"] =>
+    s.storeId && s.storeId !== storeId ? { label: storeTag[s.storeId] ?? "CS?", kind: "away", storeId: s.storeId } : undefined;
   const tagFor = (a: BoardAtt): BoardChip["tag"] =>
     a.storeId !== storeId
       ? { label: storeTag[a.storeId] ?? "CS?", kind: "away", storeId: a.storeId }
@@ -97,8 +126,9 @@ export function buildMonthBoard(input: {
   // 1) ca có lịch → đã làm (khớp giờ với lượt chấm công tại cơ sở này) / bỏ ca / chưa tới
   for (const s of input.assignments) {
     const w = win(s.date, s.startTime, s.endTime, tz);
+    const at = s.storeId ?? storeId; // ca đi hỗ trợ: khớp lượt chấm công tại cơ sở được xếp
     const mine = input.attendances
-      .filter((a) => a.userId === s.userId && a.storeId === storeId && inShift(a, w))
+      .filter((a) => a.userId === s.userId && a.storeId === at && inShift(a, w))
       .sort((x, y) => x.checkInAt.getTime() - y.checkInAt.getTime());
     mine.forEach((a) => used.add(a.id));
     const a0 = mine[0];
@@ -107,7 +137,7 @@ export function buildMonthBoard(input: {
     const lateHere = a0 && a0.checkInAt.getTime() >= w[0] - 3 * 3600_000 && a0.checkInAt.getTime() < w[1] ? a0.lateMinutes || 0 : 0;
     const outT = aN?.checkOutAt?.getTime();
     const earlyHere = aN && outT != null && outT > w[0] && outT <= w[1] ? aN.earlyMinutes || 0 : 0;
-    push(s.date, s.tplId, {
+    push(s.date, tplOf(s), {
       key: `s:${s.id}`,
       userId: s.userId,
       name: names[s.userId] ?? "?",
@@ -119,12 +149,12 @@ export function buildMonthBoard(input: {
       live: mine.some((a) => a.status === "OPEN") || undefined,
       inAt: hm(a0?.checkInAt),
       outAt: hm(aN?.checkOutAt),
-      tag: a0 ? tagFor(a0) : homeOf[s.userId] && homeOf[s.userId] !== storeId ? { label: storeTag[homeOf[s.userId]] ?? "CS?", kind: "from", storeId: homeOf[s.userId] } : undefined,
+      tag: awayTag(s) ?? (a0 ? tagFor(a0) : homeOf[s.userId] && homeOf[s.userId] !== storeId ? { label: storeTag[homeOf[s.userId]] ?? "CS?", kind: "from", storeId: homeOf[s.userId] } : undefined),
     });
   }
 
   for (const s of input.pending ?? [])
-    push(s.date, s.tplId, { key: `p:${s.id}`, userId: s.userId, name: names[s.userId] ?? "?", linkStoreId: homeOf[s.userId] ?? storeId, state: "pending" });
+    push(s.date, tplOf(s), { key: `p:${s.id}`, userId: s.userId, name: names[s.userId] ?? "?", linkStoreId: homeOf[s.userId] ?? storeId, state: "pending", tag: awayTag(s) });
 
   // 2) lượt chấm công không khớp ca có lịch ở đây: làm thêm ca / đi hỗ trợ nơi khác → xếp vào hàng ca gần giờ nhất
   for (const a of input.attendances) {

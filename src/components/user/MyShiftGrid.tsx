@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import type { BoardChip, BoardTpl } from "@/lib/attendance-board";
+import { storeAbbr, type BoardChip, type BoardTpl } from "@/lib/attendance-board";
 import { cn, minutesVi } from "@/lib/format";
 import { weekdayVi } from "@/lib/time";
 
@@ -8,7 +8,8 @@ import { weekdayVi } from "@/lib/time";
  * LỊCH CỦA TÔI – lưới ca × ngày, mỗi ô 1 ký hiệu (không cần tên vì chỉ có mình).
  *  ✓ xanh đậm = đã duyệt (sắp làm) · ? cam = chờ duyệt · ✓ xanh nhạt = đã làm
  *  màu nền ô đã làm: vàng = đi muộn · cam = về sớm · đỏ = quên check-out (lấy lỗi nặng nhất)
- *  + làm thêm / ⇄ hỗ trợ cơ sở khác = nền xanh lam · Ø xám = bỏ ca
+ *  + làm thêm = nền xanh lam · Ø xám = bỏ ca
+ *  ca đi HỖ TRỢ cơ sở khác: nền xanh lá, ký hiệu = tên cơ sở viết tắt (VP, ĐN, GE…) thay cho ✓
  * Tuần: 7 cột vừa màn hình. Tháng: cuộn ngang, cột ca đứng yên, tự cuộn tới hôm nay.
  */
 
@@ -19,7 +20,7 @@ const L = {
   done: { ch: "✓", bg: "#8fc4a0", fg: "#fff", label: "Đã làm" },
   miss: { ch: "Ø", bg: "#6e6a66", fg: "#fff", label: "Bỏ ca" },
   extra: { ch: "+", bg: "#1d63d6", fg: "#fff", label: "Làm thêm (không có lịch)" },
-  sup: { ch: "⇄", bg: "#1d63d6", fg: "#fff", label: "Hỗ trợ cơ sở khác" },
+  sup: { ch: "VP", bg: "#18783c", fg: "#fff", label: "Hỗ trợ cơ sở khác (tên viết tắt)" },
 } satisfies Record<string, Look>;
 const TINT = {
   late: { bg: "#f5c518", fg: "#542424", label: "Đi muộn" },
@@ -29,12 +30,14 @@ const TINT = {
 
 const RANK: Record<BoardChip["state"], number> = { worked: 0, upcoming: 1, pending: 2, missed: 3 };
 
-/** ký hiệu + màu của 1 lượt (chip) */
-export function lookOf(c: BoardChip): Look {
-  if (c.state === "pending") return L.wait;
-  if (c.state === "missed") return L.miss;
-  if (c.state === "upcoming") return L.ok;
-  const base = c.extra ? L.extra : c.tag?.kind === "away" ? L.sup : L.done;
+/** ký hiệu + màu của 1 lượt (chip). Ca đi hỗ trợ cơ sở khác: nền xanh lá, ký hiệu = tên cơ sở viết tắt */
+export function lookOf(c: BoardChip, storeNames: Record<string, string> = {}): Look {
+  const away = c.tag?.kind === "away" ? storeAbbr(storeNames[c.tag.storeId] ?? c.tag.label) : "";
+  const sup = (b: Look, label: string): Look => ({ ...b, ch: away, label: `${label} – hỗ trợ ${storeNames[c.tag!.storeId] ?? away}` });
+  if (c.state === "pending") return away ? sup(L.wait, L.wait.label) : L.wait;
+  if (c.state === "missed") return away ? sup(L.miss, L.miss.label) : L.miss;
+  if (c.state === "upcoming") return away ? sup(L.ok, L.ok.label) : L.ok;
+  const base = c.extra ? L.extra : away ? sup(L.done, L.done.label) : L.done;
   const t = c.missingOut ? TINT.out : c.early ? TINT.early : c.late ? TINT.late : null;
   return t ? { ch: base.ch, bg: t.bg, fg: t.fg, label: base.label } : base;
 }
@@ -95,7 +98,7 @@ export default function MyShiftGrid({
   const cell = (t: BoardTpl, d: string, w: string) => {
     const k = `${d}|${t.id}`;
     const c = list(d, t.id)[0];
-    const lk = c && lookOf(c);
+    const lk = c && lookOf(c, storeNames);
     return (
       <button
         key={k}
@@ -103,7 +106,8 @@ export default function MyShiftGrid({
         onClick={() => setSel(k)}
         aria-label={`${wdShort(d)} ${d.slice(8)}/${d.slice(5, 7)} ${t.name} – ${lk ? lk.label : "không có ca"}`}
         className={cn(
-          "flex items-center justify-center rounded-lg text-[17px] font-bold",
+          "flex items-center justify-center rounded-lg font-bold",
+          lk && lk.ch.length > 1 ? "text-[13px] tracking-tight" : "text-[17px]",
           w,
           mode === "week" ? "h-11" : "h-10",
           !lk && (d === today ? "bg-primary-light ring-1 ring-primary" : "bg-ink/5 ring-1 ring-line"),
@@ -208,10 +212,10 @@ function Detail({
       ) : (
         <ul className="mt-2 space-y-2">
           {chips.map((c) => {
-            const lk = lookOf(c);
+            const lk = lookOf(c, storeNames);
             return (
               <li key={c.key} className="flex gap-2 text-sm">
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg text-base font-bold" style={{ background: lk.bg, color: lk.fg }}>
+                <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-lg font-bold", lk.ch.length > 1 ? "text-xs" : "text-base")} style={{ background: lk.bg, color: lk.fg }}>
                   {lk.ch}
                 </span>
                 <div className="min-w-0 flex-1 leading-relaxed">
@@ -252,7 +256,7 @@ function Tag({ k, text }: { k: keyof typeof TINT; text: string }) {
 
 function Legend() {
   const sw = (bg: string, fg: string, ch: string) => (
-    <span className="inline-flex size-5 items-center justify-center rounded text-[11px] font-bold" style={{ background: bg, color: fg }}>
+    <span className={cn("inline-flex h-5 min-w-5 items-center justify-center rounded px-0.5 font-bold", ch.length > 1 ? "text-[9px]" : "text-[11px]")} style={{ background: bg, color: fg }}>
       {ch}
     </span>
   );

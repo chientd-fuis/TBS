@@ -29,6 +29,10 @@ export async function loadMonthBoard(
     ).lean(),
     uid ? ShiftAssignment.find({ storeId: sid, userId: uid, date: { $gte: first, $lte: last }, status: "PENDING" }).lean() : Promise.resolve([]),
   ]);
+  // Lịch của tôi: ca được xếp đi hỗ trợ cơ sở khác (đã duyệt + chờ duyệt) → hiện trên lịch, xếp vào hàng ca gần giờ nhất
+  const away = uid
+    ? await ShiftAssignment.find({ storeId: { $ne: sid }, userId: uid, date: { $gte: first, $lte: last }, status: { $ne: "REJECTED" } }).lean()
+    : [];
   const tplDocs = await ShiftTemplate.find({ storeId: sid, $or: [{ active: true }, { _id: { $in: [...assignments, ...pending].map((a) => a.shiftTemplateId) } }] })
     .sort({ startTime: 1 })
     .lean();
@@ -44,9 +48,9 @@ export async function loadMonthBoard(
     tz,
     days,
     templates,
-    assignments: assignments
+    assignments: [...assignments, ...away.filter((a) => a.status !== "PENDING")]
       .filter((a) => a.startTime && a.endTime)
-      .map((a) => ({ id: String(a._id), userId: String(a.userId), tplId: String(a.shiftTemplateId), date: a.date, startTime: a.startTime!, endTime: a.endTime! })),
+      .map((a) => ({ id: String(a._id), userId: String(a.userId), tplId: String(a.shiftTemplateId), date: a.date, startTime: a.startTime!, endTime: a.endTime!, storeId: String(a.storeId) })),
     attendances: attendances.map((a) => ({
       id: String(a._id),
       userId: String(a.userId),
@@ -60,9 +64,9 @@ export async function loadMonthBoard(
       earlyMinutes: a.earlyMinutes,
       outOfShift: a.outOfShift,
     })),
-    pending: pending
+    pending: [...pending, ...away.filter((a) => a.status === "PENDING")]
       .filter((a) => a.startTime && a.endTime)
-      .map((a) => ({ id: String(a._id), userId: String(a.userId), tplId: String(a.shiftTemplateId), date: a.date, startTime: a.startTime!, endTime: a.endTime! })),
+      .map((a) => ({ id: String(a._id), userId: String(a.userId), tplId: String(a.shiftTemplateId), date: a.date, startTime: a.startTime!, endTime: a.endTime!, storeId: String(a.storeId) })),
     names: Object.fromEntries(users.map((u) => [String(u._id), u.name || "?"])),
     homeOf: Object.fromEntries(users.map((u) => [String(u._id), String(u.storeId ?? "")])),
     storeTag,
