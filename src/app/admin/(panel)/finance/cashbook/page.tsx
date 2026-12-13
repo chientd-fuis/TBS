@@ -10,7 +10,6 @@ import { viDateTime } from "@/lib/time";
 import { dayRevenueFromClosings } from "@/lib/revenue";
 import {
   CASH_KINDS,
-  actualCash,
   cashKindOf,
   appPayout,
   monthRange,
@@ -42,7 +41,7 @@ const vnd = (n: number) => Math.round(n).toLocaleString("vi-VN");
  * Số tồn luôn tính lại từ toàn bộ phiếu → sửa / xoá phiếu kỳ trước thì kỳ sau tự đổi theo.
  * Admin Tổng ghi / sửa / xoá phiếu mọi kỳ; admin được cấp quyền "Xem sổ quỹ" chỉ xem kỳ / tháng hiện tại.
  */
-export default async function CashbookPage({ searchParams }: { searchParams: Promise<{ month?: string; p?: string; view?: string; today?: string }> }) {
+export default async function CashbookPage({ searchParams }: { searchParams: Promise<{ month?: string; p?: string; view?: string }> }) {
   const admin = await requirePerm("finance.cashbook");
   const owner = admin.kind === "OWNER";
   const sp = await searchParams;
@@ -111,9 +110,8 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
   const moves = all.filter((t) => t.kind === "TAKE" || t.kind === "ADD");
   const slips = all.filter((t) => t.kind === "DEPOSIT" || t.kind === "WITHDRAW");
   const feeOf = new Map(stores.map((s) => [String(s._id), s]));
-  // "Không tính doanh thu hôm nay" (mặc định bật, ?today=1 = tính): ca Sáng / Chiều đã chốt có tiền nhưng ngày chưa xong
-  const withToday = !isNow || sp.today === "1";
-  const revClosings = withToday ? closings : closings.filter((c) => c.workDate !== todayYmd);
+  // luôn tính cả doanh thu hôm nay (ca đã chốt)
+  const revClosings = closings;
   const fund = rangeCashbook({
     range,
     // Grab / Shopee: hãng trừ phí sàn rồi chuyển về tài khoản
@@ -124,20 +122,16 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
   });
   // Đếm tiền: tiền mặt các ngày đã đi lấy & đếm (số chốt ca gốc của ngày đó)
   const counted = new Set(counts.map((c) => `${c.storeId}|${c.date}`));
-  // tiền thực tế đang cầm cũng chuyển kỳ: thực tế cuối kỳ trước + đã lấy trong kỳ − rút TM + vốn TM đã lấy ∓ nộp / rút
   const dayRows = splitByRange(dayRevenueFromClosings(revClosings), range);
   const isTaken = (r: { storeId: string; date: string }) => counted.has(`${r.storeId}|${r.date}`);
   const sumTm = (xs: { tm: number }[]) => xs.reduce((s, r) => s + r.tm, 0);
-  const mv = splitByRange([...moves, ...slips], range);
   // danh sách phiếu nộp / rút: hiện tất cả (mới nhất trước), không lọc theo kỳ / tháng – số dư vẫn tính theo kỳ đang xem
   const monthSlips = slips;
-  const openReal = actualCash(sumTm(dayRows.before.filter(isTaken)), mv.before);
-  const takenTm = sumTm(dayRows.within.filter(isTaken));
-  // chưa lấy: mọi ngày đến hết kỳ đang xem (kể cả kỳ trước còn sót) – tiền còn nằm ở các cơ sở
-  const notTaken = [...dayRows.before, ...dayRows.within].filter((r) => !isTaken(r));
-  const notTakenTm = sumTm(notTaken);
-  // tiền mặt thực tế = đã lấy & đếm (± phiếu) + tiền chưa lấy còn ở các cơ sở
-  const realTm = openReal + actualCash(takenTm, mv.within) + notTakenTm;
+  // tiền đã lấy & đếm trong kỳ (các ngày đã tích ở Đếm tiền – số chốt ca gốc)
+  const takenDays = dayRows.within.filter(isTaken);
+  const takenTm = sumTm(takenDays);
+  // tiền mặt thực tế = tiền mặt (số dư sổ quỹ) − tiền đã đếm trong kỳ
+  const realTm = fund.tm.balance - takenTm;
   const nameOf = new Map(
     stores.map((s) => [String(s._id), s.name.replace(/^TBS\s*/i, "")]),
   );
@@ -195,17 +189,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
           </Link>
         )}
       </div>
-      <Card title={`💰 Sổ quỹ cả chuỗi – ${isNow ? (withToday ? "tiền đang có đến hôm nay" : "tiền đang có đến hết hôm qua") : `số dư cuối ${rangeLabel}`}`}>
-        {isNow && (
-          <Link
-            href={withToday ? qs(key) : qs(key, { today: "1" })}
-            className="mb-3 inline-flex items-center gap-2 rounded-xl bg-cream px-3 py-1.5 text-sm ring-1 ring-line hover:bg-primary-light"
-            title="Ca Sáng / Chiều hôm nay đã chốt có tiền mặt / tài khoản nhưng ngày chưa xong – bỏ tích để cộng cả số hôm nay"
-          >
-            <input type="checkbox" readOnly checked={!withToday} tabIndex={-1} className="pointer-events-none h-4 w-4 accent-secondary" />
-            Không tính doanh thu hôm nay ({todayYmd.slice(8)}/{todayYmd.slice(5, 7)})
-          </Link>
-        )}
+      <Card title={`💰 Sổ quỹ cả chuỗi – ${isNow ? "tiền đang có đến hôm nay" : `số dư cuối ${rangeLabel}`}`}>
         <div className="grid gap-3 sm:grid-cols-2">
           <FundBox
             title="🏦 Tài khoản"
@@ -236,16 +220,12 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
             extra={
               seeCountDetail && <div className="mt-2 border-t border-dashed border-line-strong pt-2 text-xs">
                 <div className="flex items-center justify-between gap-2 text-ink/60">
-                  <span>Thực tế tồn đến {prevEnd}</span>
-                  <span className="tabular-nums">{vnd(owner ? openReal : openReal - fund.tm.transferOut + fund.tm.transferIn)}</span>
+                  <span>Tiền mặt (số dư ở trên)</span>
+                  <span className="tabular-nums">{vnd(fund.tm.balance)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-ink/70" title={`Tiền thực tế đã qua các cửa hàng lấy về và đếm trong ${short} (tích ở Đếm tiền)`}>✓ Đã lấy trong {short} ({dm(range.start)} – {dm(range.end)})</span>
-                  <b className="tabular-nums text-good">{vnd(takenTm)}</b>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-ink/70" title="Tiền mặt còn ở các cơ sở (chưa tích ở Đếm tiền) – đã cộng vào số thực tế">+ Chưa lấy ở các cơ sở ({notTaken.length} ngày)</span>
-                  <b className="tabular-nums text-warn">{vnd(notTakenTm)}</b>
+                  <span className="text-ink/70" title={`Tiền đã qua các cửa hàng lấy về và đếm trong ${short} (tích ở Đếm tiền)`}>− Đã đếm trong {short} ({dm(range.start)} – {dm(range.end)} · {takenDays.length} ngày)</span>
+                  <b className="tabular-nums text-danger">−{vnd(takenTm)}</b>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-line pt-1">
                   <span className="font-semibold">= Tiền mặt thực tế</span>
@@ -277,16 +257,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
         </p>
         {owner && (
           <ActionForm action={saveCashTransfer} submitLabel="Ghi phiếu" successText="Đã ghi" className="mb-3 space-y-2">
-            <div className="grid grid-cols-2 gap-2 lg:grid-cols-[10rem_15rem_10rem_9rem_1fr] lg:items-end">
-              <Field label="Cơ sở">
-                <Select name="storeId" defaultValue={String(stores[0]?._id ?? "")}>
-                  {stores.map((s) => (
-                    <option key={String(s._id)} value={String(s._id)}>
-                      {nameOf.get(String(s._id))}
-                    </option>
-                  ))}
-                </Select>
-              </Field>
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-[15rem_10rem_9rem_1fr] lg:items-end">
               <Field label="Loại">
                 <Select name="kind" defaultValue="DEPOSIT">
                   {CASH_KINDS.filter((k) => k.kind === "DEPOSIT" || k.kind === "WITHDRAW").map((k) => (
@@ -321,7 +292,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
                 </span>
                 <Badge tone={t.kind === "DEPOSIT" ? "blue" : "yellow"}>{t.kind === "DEPOSIT" ? "TM → TK" : "TK → TM"}</Badge>
                 <b className="tabular-nums">{vnd(t.amount)}</b>
-                <span className="text-xs text-ink/50">{nameOf.get(String(t.storeId))}</span>
+                {t.storeId && <span className="text-xs text-ink/50">{nameOf.get(String(t.storeId))}</span>}
                 <span className="min-w-0 flex-1 truncate text-xs text-ink/60">
                   {t.note}
                   {t.createdBy ? ` · ${t.createdBy}` : ""}
@@ -527,7 +498,7 @@ function FundBox({
       >
         {vnd(side.balance)}
         {sub != null && (
-          <span className="ml-2 align-baseline text-sm font-semibold text-ink/45" title="Tiền mặt thực tế: các ngày đã lấy & đếm + tiền chưa lấy còn ở các cơ sở − đã rút + vốn đã lấy ∓ nộp / rút TK">
+          <span className="ml-2 align-baseline text-sm font-semibold text-ink/45" title="Tiền mặt thực tế = tiền mặt (số dư) − tiền đã đếm trong kỳ">
             {vnd(sub)}
           </span>
         )}

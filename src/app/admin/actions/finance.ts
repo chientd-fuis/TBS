@@ -183,7 +183,6 @@ async function saveCashTransfer__(_: FormState, fd: FormData): Promise<FormState
     if (storeId && !(isValidObjectId(storeId) && (await Store.exists({ _id: storeId })))) return { error: "Chọn cơ sở" };
     if (!isYmd(date)) return { error: "Chọn ngày" };
     if (!k) return { error: "Chọn loại phiếu" };
-    if ((k.kind === "DEPOSIT" || k.kind === "WITHDRAW") && !storeId) return { error: "Nộp / rút giữa TM và TK cần chọn cơ sở" };
     if (!amt.ok || amt.value <= 0) return { error: "Số tiền không hợp lệ" };
     const doc = {
       ...(storeId ? { storeId } : {}),
