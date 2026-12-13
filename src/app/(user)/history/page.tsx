@@ -94,11 +94,30 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
         <h1 className="text-lg font-bold text-accent">Chấm công</h1>
         <MonthPicker month={month} base="/history" />
       </div>
+      {user.uiCompact ? (
+        <div className="tbs-pill grid grid-cols-3 divide-x divide-white/10 rounded-3xl py-3.5 text-center text-[#fbf6e9] shadow-[0_12px_26px_rgba(28,15,9,.2)]">
+          <div>
+            <p className="text-[11px] text-white/60">Giờ công</p>
+            <p className="text-2xl font-black tabular-nums animate-[tbs-pop_.5s_both]">{hoursVi(sum.totalRounded)}</p>
+          </div>
+          <div>
+            <p className="text-[11px] text-white/60">Ngày công</p>
+            <p className="text-2xl font-black tabular-nums animate-[tbs-pop_.5s_.08s_both]">{sum.workDays}</p>
+          </div>
+          <div>
+            <p className="text-[11px] text-white/60">Muộn / Về sớm</p>
+            <p className="text-2xl font-black tabular-nums text-[#ffb27a] animate-[tbs-pop_.5s_.16s_both]">
+              {sum.late} / {sum.early}
+            </p>
+          </div>
+        </div>
+      ) : (
       <div className="grid grid-cols-3 gap-2 text-center">
         <Card className="!p-3"><p className="text-xs">Giờ công</p><p className="text-xl font-bold">{hoursVi(sum.totalRounded)}</p></Card>
         <Card className="!p-3"><p className="text-xs">Ngày công</p><p className="text-xl font-bold">{sum.workDays}</p></Card>
         <Card className="!p-3"><p className="text-xs">Đi muộn / Về sớm</p><p className="text-xl font-bold text-warn">{sum.late} / {sum.early}</p></Card>
       </div>
+      )}
       {sum.missing > 0 && (
         <p className="rounded-xl bg-bad-soft px-3 py-2.5 text-sm text-bad-fg ring-1 ring-bad-line">
           Có <b>{sum.missing} lượt quên check-out</b>. Bấm chữ <b>Quên check-out</b> trong bảng, hoặc nút <b>Gửi yêu cầu chấm công</b> ngay dưới bảng.

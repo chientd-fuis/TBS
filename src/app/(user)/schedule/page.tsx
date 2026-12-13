@@ -11,6 +11,8 @@ import { WeekNav } from "./WeekNav";
 import MonthShiftBoard from "@/app/admin/(panel)/attendance/MonthShiftBoard";
 import { loadMonthBoard } from "@/app/admin/(panel)/attendance/month-board-data";
 import MyShiftGrid from "@/components/user/MyShiftGrid";
+import SlideTabs from "@/components/user/SlideTabs";
+import { storeAbbr } from "@/lib/attendance-board";
 
 export const dynamic = "force-dynamic";
 
@@ -165,18 +167,40 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       .flatMap((c) => [[String(c.shiftAssignmentId), c] as const, ...(c.toShiftAssignmentId ? [[String(c.toShiftAssignmentId), c] as const] : [])]),
   );
   const dmy = (d?: string | null) => (d ? `${d.slice(8)}/${d.slice(5, 7)}` : "");
+  // chế độ Gọn: thanh chọn trượt + dải "Ca sắp tới" (7 ngày, vuốt ngang)
+  const compact = !!user.uiCompact;
+  const soon = upcoming.filter((s) => s.date <= addDays(today, 6));
   const COVER_ST = { PENDING: ["Chờ admin duyệt", "text-warn"], APPROVED: ["Đã duyệt", "text-good"], REJECTED: ["Bị từ chối", "text-danger"], CANCELLED: ["Đã huỷ", "text-ink/50"] } as const;
 
   return (
     <>
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-lg font-bold text-accent">Lịch làm việc</h1>
+        {compact ? (
+          <SlideTabs
+            className="w-40"
+            items={[
+              { href: `/schedule?week=${ws}${q}`, label: "Tuần", on: view === "week" },
+              { href: `/schedule?view=month&month=${month}${q}`, label: "Tháng", on: view === "month" },
+            ]}
+            dark
+          />
+        ) : (
         <div className="flex rounded-xl bg-card p-1 text-sm ring-1 ring-line">
           <Link href={`/schedule?week=${ws}${q}`} className={cn("rounded-lg px-3 py-1", view === "week" && "bg-primary font-bold text-on-primary")}>Tuần</Link>
           <Link href={`/schedule?view=month&month=${month}${q}`} className={cn("rounded-lg px-3 py-1", view === "month" && "bg-primary font-bold text-on-primary")}>Tháng</Link>
         </div>
+        )}
       </div>
       {/* lịch của tôi / cả cửa hàng */}
+      {compact ? (
+        <SlideTabs
+          items={[
+            { href: view === "month" ? `/schedule?view=month&month=${month}` : `/schedule?week=${ws}`, label: "Lịch của tôi", on: !all },
+            { href: view === "month" ? `/schedule?view=month&month=${month}&all=1` : `/schedule?week=${ws}&all=1`, label: "Cả cửa hàng", on: all },
+          ]}
+        />
+      ) : (
       <div className="grid grid-cols-2 rounded-xl bg-card p-1 text-sm ring-1 ring-line">
         {[
           { on: !all, label: "👤 Lịch của tôi", qs: "" },
@@ -191,6 +215,40 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
           </Link>
         ))}
       </div>
+      )}
+      {compact && !all && soon.length > 0 && (
+        <section aria-label="Ca sắp tới">
+          <h2 className="mb-2 px-1 text-[13px] font-extrabold text-accent">Ca sắp tới</h2>
+          <div className="-mx-4 flex snap-x snap-mandatory gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
+            {soon.map((s, i) => {
+              const away = String(s.storeId) !== String(user.storeId);
+              const isToday = s.date === today;
+              return (
+                <article
+                  key={String(s._id)}
+                  className={cn(
+                    "w-[150px] shrink-0 snap-start rounded-2xl p-3 shadow-[0_8px_18px_rgba(43,26,20,.12)] animate-[tbs-slide-in_.45s_cubic-bezier(.2,.8,.2,1)_both]",
+                    away ? "bg-gradient-to-br from-[#2f9a52] to-[#18783c] text-white" : "tbs-pill text-[#fbf6e9]",
+                  )}
+                  style={{ animationDelay: `${i * 0.06}s` }}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-bold opacity-80">{isToday ? "Hôm nay" : weekdayVi(s.date)} · {s.date.slice(8)}/{s.date.slice(5, 7)}</span>
+                    <span className={cn("rounded-md px-1.5 py-0.5 text-[10px] font-black", away ? "bg-white text-[#18783c]" : "bg-primary text-on-primary")}>
+                      {storeAbbr(allStores.get(String(s.storeId)))}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-sm font-extrabold">Ca {s.shiftName}</div>
+                  <div className="text-lg font-black tabular-nums">
+                    {s.startTime}–{s.endTime}
+                  </div>
+                  {away && <div className="text-[10px] font-semibold opacity-90">Hỗ trợ {allStores.get(String(s.storeId))}</div>}
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
       {all && <p className="text-xs text-ink/60">Lịch làm việc của {store?.name}. Tên <b className="rounded bg-primary px-1 text-on-primary">được tô màu</b> là bạn.</p>}
 
       <LinkButton href={`/schedule/register?week=${ws >= nextWeek ? ws : nextWeek}`} className="btn-shine w-full py-3 text-base">

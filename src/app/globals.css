@@ -519,3 +519,7 @@ body {
   .fx-loop, .tbs-stagger > *, .tbs-skel { animation: none !important; }
   :root:has(.ui-compact) [role="dialog"][aria-modal="true"] > div { animation: none; }
 }
+@keyframes tbs-sheen { 0% { transform: translateX(-120%) skewX(-20deg); } 60%, 100% { transform: translateX(320%) skewX(-20deg); } }
+@keyframes tbs-coin { 0%, 100% { transform: translateY(0) rotateY(0); } 50% { transform: translateY(-5px) rotateY(180deg); } }
+@keyframes tbs-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes tbs-slide-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
