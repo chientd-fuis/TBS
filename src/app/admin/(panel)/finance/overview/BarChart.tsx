@@ -67,11 +67,11 @@ export default function BarChart({ title, hint, series, data, height = 180 }: { 
       {empty ? (
         <p className="py-10 text-center text-sm text-ink/50">Chưa có số liệu trong khoảng này.</p>
       ) : (
-        <div className="mt-3 flex gap-2">
+        <div className="mt-5 flex gap-2">
           {/* trục Y */}
           <div className="relative w-11 shrink-0 text-right text-[10px] text-ink/60 tabular-nums" style={{ height }}>
             {ticks.map((t) => (
-              <span key={t} className="absolute right-0 -translate-y-1/2" style={{ bottom: `${y(t)}%` }}>
+              <span key={t} className="absolute right-0 translate-y-1/2 leading-none" style={{ bottom: `${y(t)}%` }}>
                 {compact(t)}
               </span>
             ))}
@@ -86,15 +86,15 @@ export default function BarChart({ title, hint, series, data, height = 180 }: { 
                   <button
                     key={d.label + i}
                     type="button"
-                    className="group relative h-full min-w-0 flex-1 outline-none"
+                    className="group relative block h-full min-w-0 flex-1 p-0 outline-none"
                     onMouseEnter={() => setHover(i)}
                     onFocus={() => setHover(i)}
                     onBlur={() => setHover(null)}
                     onClick={() => setHover(hover === i ? null : i)}
                     aria-label={`${d.title}: ${series.map((s, k) => `${s.label} ${signed(d.values[k] ?? 0)}`).join(", ")}`}
                   >
-                    <span className={cn("absolute inset-y-0 inset-x-px rounded-md", hover === i ? "bg-ink/5" : "group-focus-visible:bg-ink/5")} aria-hidden />
-                    <span className="absolute inset-x-0 flex h-full justify-center gap-0.5 px-[12%]" aria-hidden>
+                    <span className={cn("absolute inset-y-0 inset-x-px top-0 rounded-md", hover === i ? "bg-ink/5" : "group-focus-visible:bg-ink/5")} aria-hidden />
+                    <span className="absolute inset-0 flex justify-center gap-0.5 px-[12%]" aria-hidden>
                       {series.map((s, k) => {
                         const v = d.values[k] ?? 0;
                         const h = Math.abs(y(v) - zero);
