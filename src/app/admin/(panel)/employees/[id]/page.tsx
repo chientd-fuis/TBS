@@ -2,10 +2,10 @@ import Link from "next/link";
 import { getSettings } from "@/lib/settings";
 import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/guards";
-import { Attendance, AttendanceArchive, Device, LoginLog, ProbationRequest, SalaryHistory, Store, User, WageHistory } from "@/lib/models";
+import { Attendance, AttendanceArchive, Device, LoginLog, Payroll, PayrollItem, ProbationRequest, SalaryHistory, Store, User, WageHistory } from "@/lib/models";
 import { seniorityStart, seniorityText } from "@/lib/seniority";
 import { decrypt } from "@/lib/crypto";
-import { vnd } from "@/lib/format";
+import { hoursVi, vnd } from "@/lib/format";
 import { localDate, localMonth, viDate, viDateTime, viMonth } from "@/lib/time";
 import { PayTermsFields } from "@/components/PayTermsFields";
 import { ActionForm } from "@/components/ActionForm";
@@ -44,6 +44,38 @@ export default async function EmployeeDetail({ params, searchParams }: { params:
     AttendanceArchive.aggregate<{ days: number; hours: number }>([{ $match: { userId: u._id } }, { $group: { _id: null, days: { $sum: "$days" }, hours: { $sum: "$hours" } } }]),
     Attendance.distinct("workDate", { userId: u._id }),
   ]);
+  // Lịch sử theo tháng: giờ tính công / số ngày / số lượt (chấm công còn lưu + số tổng của tháng đã dọn)
+  const [liveMonths, archMonths] = await Promise.all([
+    Attendance.aggregate<{ _id: string; hours: number; shifts: number; days: string[] }>([
+      { $match: { userId: u._id } },
+      { $group: { _id: "$month", hours: { $sum: { $ifNull: ["$roundedHours", 0] } }, shifts: { $sum: 1 }, days: { $addToSet: "$workDate" } } },
+    ]),
+    AttendanceArchive.find({ userId: u._id }).select("month days shifts hours").lean(),
+  ]);
+  const monthMap = new Map<string, { hours: number; days: number; shifts: number; archived: boolean }>();
+  for (const a of archMonths) monthMap.set(a.month, { hours: a.hours ?? 0, days: a.days ?? 0, shifts: a.shifts ?? 0, archived: true });
+  for (const m of liveMonths) {
+    const prev = monthMap.get(m._id);
+    monthMap.set(m._id, { hours: (prev?.hours ?? 0) + m.hours, days: (prev?.days ?? 0) + m.days.length, shifts: (prev?.shifts ?? 0) + m.shifts, archived: false }); // còn lượt chi tiết → mở được bảng chấm công
+  }
+  // Tổng kết lương (quyền xem / sửa lương): từ các dòng bảng lương của nhân viên
+  const seePay = admin.kind === "OWNER" || can(admin, "employees.pay");
+  const payItems = seePay
+    ? await PayrollItem.find({ userId: u._id }).select("payrollId month basePay allowance totalBonus totalPenalty advance netPay totalHours paidAt").lean()
+    : [];
+  const payrollPaid = new Set(
+    (await Payroll.find({ _id: { $in: payItems.map((i) => i.payrollId) }, status: "PAID" }).select("_id").lean()).map((p) => String(p._id)),
+  );
+  const isPaid = (i: (typeof payItems)[number]) => !!i.paidAt || payrollPaid.has(String(i.payrollId));
+  const sumPay = (k: "basePay" | "allowance" | "totalBonus" | "totalPenalty" | "advance" | "netPay", xs = payItems) => xs.reduce((t, i) => t + (i[k] ?? 0), 0);
+  const paidItems = payItems.filter(isPaid);
+  const unpaidItems = payItems.filter((i) => !isPaid(i));
+  const payOfMonth = new Map<string, { net: number; paid: boolean }>();
+  for (const i of payItems) {
+    const p = payOfMonth.get(i.month);
+    payOfMonth.set(i.month, { net: (p?.net ?? 0) + (i.netPay ?? 0), paid: (p?.paid ?? true) && isPaid(i) });
+  }
+  const months = [...monthMap.entries()].filter(([k]) => /^\d{4}-\d{2}$/.test(k)).sort((a, b) => b[0].localeCompare(a[0]));
   const startDay = seniorityStart([u.joinedAt ? localDate(new Date(u.joinedAt)) : null, u.firstWorkDate, firstAtt?.workDate]);
   const workDays = (archived[0]?.days ?? 0) + liveDays.length;
   const fulltime = u.payType === "FULLTIME";
@@ -220,6 +252,68 @@ export default async function EmployeeDetail({ params, searchParams }: { params:
               <li key={String(w._id)}>Từ {viDate(w.effectiveFrom)}: <b>{vnd(w.hourlyWage)}</b> <span className="text-xs text-ink/60">({w.createdBy})</span></li>
             ))}
           </ul>
+        </Card>
+        {seePay && (
+          <Card title="💰 Tổng kết lương">
+            {!payItems.length ? (
+              <p className="text-sm text-ink/60">Chưa có bảng lương nào.</p>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-2 text-center text-xs sm:grid-cols-3">
+                  {(
+                    [
+                      ["✓ Đã nhận lương", sumPay("netPay", paidItems), "text-good", `${paidItems.length} tháng đã trả`],
+                      ["Chưa trả", sumPay("netPay", unpaidItems), "text-warn", `${unpaidItems.length} tháng (gồm bảng nháp)`],
+                      ["Lương cơ bản", sumPay("basePay"), "", "theo giờ công / lương cứng"],
+                      ["🎁 Thưởng", sumPay("totalBonus"), "text-good", ""],
+                      ["⚠ Phạt", sumPay("totalPenalty"), "text-danger", ""],
+                      ["Phụ cấp", sumPay("allowance"), "", ""],
+                      ["Tạm ứng", sumPay("advance"), "text-ink/70", "đã trừ vào lương"],
+                    ] as [string, number, string, string][]
+                  ).map(([label, v, cls, sub]) => (
+                    <div key={label} className="rounded-xl bg-cream p-2 ring-1 ring-line">
+                      <div className="text-ink/60">{label}</div>
+                      <b className={`text-sm tabular-nums ${cls}`}>{vnd(v)}</b>
+                      {sub && <div className="text-[10px] text-ink/50">{sub}</div>}
+                    </div>
+                  ))}
+                </div>
+                <p className="mt-2 text-[11px] text-ink/50">
+                  Tính từ {payItems.length} bảng lương (tháng hiện tại là bảng nháp, số còn đổi). Thực nhận = lương cơ bản + phụ cấp + thưởng − phạt − tạm ứng.
+                </p>
+              </>
+            )}
+          </Card>
+        )}
+        <Card title={`Lịch sử làm việc theo tháng (${months.length})`}>
+          {!months.length ? (
+            <p className="text-sm text-ink/60">Chưa có chấm công.</p>
+          ) : (
+            <ul className="divide-y divide-line text-sm">
+              {months.map(([m, v]) => (
+                <li key={m} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 py-1.5">
+                  <b className="w-28">Tháng {viMonth(m)}</b>
+                  <span>
+                    <b className="tabular-nums">{hoursVi(Math.round(v.hours * 100) / 100)} giờ</b>
+                    <span className="text-ink/60"> · {v.days} ngày · {v.shifts} lượt</span>
+                  </span>
+                  {seePay && payOfMonth.has(m) && (
+                    <span className="text-xs" title={payOfMonth.get(m)!.paid ? "Đã trả lương" : "Chưa trả lương"}>
+                      Lương <b className={payOfMonth.get(m)!.paid ? "text-good" : "text-warn"}>{vnd(payOfMonth.get(m)!.net)}</b>
+                      {payOfMonth.get(m)!.paid ? " ✓" : ""}
+                    </span>
+                  )}
+                  {v.archived ? (
+                    <span className="ml-auto text-xs text-ink/50" title="Chấm công chi tiết tháng này đã được dọn – chỉ còn số tổng">đã dọn chi tiết</span>
+                  ) : (
+                    <Link className="ml-auto text-xs font-semibold text-accent underline" href={`/admin/attendance?store=${u.storeId ?? "all"}&user=${u._id}&month=${m}`}>
+                      Chi tiết →
+                    </Link>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
         <Card title="Thiết bị">
           {(() => {

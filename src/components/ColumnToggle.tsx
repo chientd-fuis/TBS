@@ -63,7 +63,8 @@ export function ColumnToggle({
   return (
     <div className={scope}>
       {css && <style>{css}</style>}
-      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+      {/* mb-3: tách hàng nút khỏi tiêu đề bảng (không bọc children – giữ nguyên bố cục / cuộn của bảng) */}
+      <div className="mt-3 mb-3 flex flex-wrap items-center gap-2 text-sm">
         <button type="button" onClick={() => setOpen((o) => !o)} className="rounded-xl bg-card px-3 py-1.5 font-semibold ring-1 ring-line-strong hover:bg-primary-light">
           👁 Ẩn / hiện cột{hidden.length ? ` (đang ẩn ${hidden.length})` : ""}
         </button>
@@ -77,7 +78,7 @@ export function ColumnToggle({
         {extra}
       </div>
       {open && (
-        <div className="mt-2 flex flex-wrap gap-1.5 rounded-xl bg-cream p-2 text-sm">
+        <div className="mb-3 flex flex-wrap gap-1.5 rounded-xl bg-cream p-2 text-sm">
           {cols.map((c) => {
             const on = !hidden.includes(c.n);
             return (

@@ -10,6 +10,12 @@ export function seniorityStart(dates: (string | null | undefined)[]): string | n
   return ok[0] ?? null;
 }
 
+/** Số ngày từ ngày from đến ngày to, tính cả 2 đầu (kể cả ngày không đi làm). VD 01/12 → 01/12 = 1 ngày. */
+export function daysSpan(from: string, to: string): number {
+  const t = (d: string) => Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10)));
+  return Math.max(0, Math.round((t(to) - t(from)) / 86400_000) + 1);
+}
+
 /** "2 năm 3 tháng" · "5 tháng 12 ngày" · "12 ngày" */
 export function seniorityText(from: string, today: string): string {
   const [y1, m1, d1] = from.split("-").map(Number);

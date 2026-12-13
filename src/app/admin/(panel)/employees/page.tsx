@@ -1,7 +1,8 @@
 import { isValidObjectId } from "mongoose";
 import Link from "next/link";
 import { requireAdmin } from "@/lib/guards";
-import { AdminAccount, Store, User } from "@/lib/models";
+import { AdminAccount, Attendance, Store, User } from "@/lib/models";
+import { daysSpan } from "@/lib/seniority";
 import { vnd } from "@/lib/format";
 import { isLocalEmail } from "@/lib/password";
 import { Badge, Card, Empty, Field, Input, PageTitle, Select } from "@/components/ui";
@@ -38,6 +39,23 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
   }
   const users = await User.find(q).sort({ name: 1 }).lean();
   const today = localDate(new Date());
+  // Thời gian đã làm: từ lần chấm công đầu tiên (kể cả chấm công cũ đã dọn – firstWorkDate) đến hôm nay, tính cả ngày không đi làm.
+  // Đã nghỉ việc → đến lần chấm công cuối.
+  const span = new Map(
+    (
+      await Attendance.aggregate<{ _id: unknown; first: string; last: string }>([
+        { $match: { userId: { $in: users.map((u) => u._id) } } },
+        { $group: { _id: "$userId", first: { $min: "$workDate" }, last: { $max: "$workDate" } } },
+      ])
+    ).map((x) => [String(x._id), x]),
+  );
+  const workedDays = (u: (typeof users)[number]) => {
+    const a = span.get(String(u._id));
+    const first = [u.firstWorkDate, a?.first].filter((d): d is string => !!d).sort()[0];
+    if (!first) return null;
+    const end = u.status === "ACTIVE" || u.status === "PENDING" ? today : (a?.last ?? first);
+    return { first, days: daysSpan(first, end) };
+  };
   const storeName = new Map(stores.map((s) => [String(s._id), s.name]));
   // Admin Tổng: các admin chưa có hồ sơ nhân viên → tạo để admin có lương trong bảng lương
   const isOwner = admin.kind === "OWNER";
@@ -71,7 +89,7 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
           <EmployeeColumns>
           <div className="mt-3 overflow-x-auto">
             <table className="tbs">
-              <thead><tr><th>Họ tên</th><th>Email</th><th>SĐT</th><th>Cơ sở</th><th className="text-right">Lương</th><th>Trạng thái</th><th></th></tr></thead>
+              <thead><tr><th>Họ tên</th><th>Email</th><th>SĐT</th><th>Cơ sở</th><th className="text-right" title="Từ lần chấm công đầu tiên đến hôm nay, tính cả ngày không đi làm (đã nghỉ việc: đến lần chấm công cuối)">Đã làm</th><th className="text-right">Lương</th><th>Trạng thái</th><th></th></tr></thead>
               <tbody>
                 {users.map((u) => (
                   <tr key={String(u._id)}>
@@ -111,6 +129,18 @@ export default async function EmployeesPage({ searchParams }: { searchParams: Pr
                     </td>
                     <td>{u.phone}</td>
                     <td>{storeName.get(String(u.storeId))}</td>
+                    <td className="whitespace-nowrap text-right">
+                      {(() => {
+                        const w = workedDays(u);
+                        return w ? (
+                          <span title={`Chấm công lần đầu ${viDate(w.first)}`}>
+                            <b>{w.days.toLocaleString("vi-VN")}</b> ngày
+                          </span>
+                        ) : (
+                          <span className="text-ink/40">—</span>
+                        );
+                      })()}
+                    </td>
                     <td className="whitespace-nowrap text-right">
                       {u.payType === "FULLTIME" ? <>{vnd(u.monthlySalary)}<span className="text-xs text-ink/60">/tháng</span><div className="text-xs text-ink/60">nghỉ có lương {u.paidLeaveDays || 0} ngày</div></> : <>{vnd(u.hourlyWage)}<span className="text-xs text-ink/60">/giờ</span></>}
                     </td>
