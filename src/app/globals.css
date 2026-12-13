@@ -453,3 +453,69 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .btn-shine::after { animation: none; opacity: 0; }
 }
+
+/* ===================================================================
+   Chế độ Gọn (Tài khoản → Màu giao diện) + bộ hiệu ứng chuyển động chung
+   - .ui-compact trên khung app (lib/themes.ts uiClass)
+   - .fx-loop = hiệu ứng lặp trang trí → tắt ở mức "Nhẹ"; mức "Tắt" / máy bật Giảm chuyển động → tắt hết
+   =================================================================== */
+.tbs-pill { background: #2b1a14; }
+.theme-red .tbs-pill { background: #3a1214; }
+.theme-blue .tbs-pill { background: #1f2d44; }
+.theme-dark .tbs-pill { background: #2e2e34; }
+.theme-trial .tbs-pill { background: #3b2350; }
+.tbs-compact-head { box-shadow: 0 1px 0 rgb(0 0 0 / 0.06); }
+
+@keyframes tbs-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes tbs-pop { 0% { opacity: 0; transform: scale(0.3); } 60% { opacity: 1; transform: scale(1.12); } 100% { transform: scale(1); } }
+@keyframes tbs-spring { 0% { opacity: 0; transform: translateY(18px) scale(0.92); } 60% { opacity: 1; transform: translateY(-2px) scale(1.02); } 100% { transform: none; } }
+@keyframes tbs-spin { to { transform: rotate(360deg); } }
+@keyframes tbs-spin-r { to { transform: rotate(-360deg); } }
+@keyframes tbs-ripple { 0% { transform: scale(0.92); opacity: 0.55; } 100% { transform: scale(1.75); opacity: 0; } }
+@keyframes tbs-burst { 0% { transform: translate(0, 0) scale(1); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(0.2); opacity: 0; } }
+@keyframes tbs-draw { to { stroke-dashoffset: 0; } }
+@keyframes tbs-blink { 50% { opacity: 0.25; } }
+@keyframes tbs-chase { 0% { background: var(--color-primary); box-shadow: 0 0 8px var(--color-primary); } 35%, 100% { background: rgb(255 255 255 / 0.13); box-shadow: none; } }
+@keyframes tbs-aur1 { 50% { transform: translate(60px, 30px) scale(1.25); } }
+@keyframes tbs-aur2 { 50% { transform: translate(-50px, -20px) scale(0.85); } }
+@keyframes tbs-wave { to { transform: translateX(-50%); } }
+@keyframes tbs-shock { 0% { transform: scale(0.6); opacity: 0.9; } 100% { transform: scale(2.6); opacity: 0; } }
+@keyframes tbs-flash { 0% { opacity: 0.7; } 100% { opacity: 0; } }
+@keyframes tbs-flame { 0%, 100% { transform: scale(1) skewX(0); } 30% { transform: scale(1.12, 0.94) skewX(-4deg); } 60% { transform: scale(0.95, 1.08) skewX(3deg); } }
+@keyframes tbs-breathe { 50% { transform: scale(1.035); } }
+@keyframes tbs-shimmer { to { background-position: -200% 0; } }
+@keyframes tbs-page { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* các khối trong trang hiện lần lượt (chế độ Gọn) */
+.tbs-stagger > * { animation: tbs-up 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.tbs-stagger > *:nth-child(2) { animation-delay: 0.05s; }
+.tbs-stagger > *:nth-child(3) { animation-delay: 0.1s; }
+.tbs-stagger > *:nth-child(4) { animation-delay: 0.15s; }
+.tbs-stagger > *:nth-child(5) { animation-delay: 0.2s; }
+.tbs-stagger > *:nth-child(6) { animation-delay: 0.25s; }
+.tbs-stagger > *:nth-child(n + 7) { animation-delay: 0.3s; }
+
+/* popup bật nảy (chế độ Gọn) – popup gắn vào <body> nên dò qua :root:has() */
+:root:has(.ui-compact) [role="dialog"][aria-modal="true"] > div { animation: tbs-spring 0.45s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+
+/* khung chờ lấp lánh khi tải */
+.tbs-skel {
+  border-radius: 12px;
+  background: linear-gradient(90deg, var(--color-muted) 0%, var(--color-card) 50%, var(--color-muted) 100%);
+  background-size: 200% 100%;
+  animation: tbs-shimmer 1.3s linear infinite;
+}
+
+/* mức hiệu ứng */
+.motion-light .fx-loop,
+.motion-light .btn-shine::after { animation: none !important; }
+.motion-light .btn-shine::after { opacity: 0; }
+.motion-off *,
+.motion-off *::before,
+.motion-off *::after,
+:root:has(.motion-off) [role="dialog"] *,
+:root:has(.motion-off) [role="dialog"] > div { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .fx-loop, .tbs-stagger > *, .tbs-skel { animation: none !important; }
+  :root:has(.ui-compact) [role="dialog"][aria-modal="true"] > div { animation: none; }
+}

@@ -32,5 +32,18 @@ export function themeOf(u: { probation?: boolean | null; theme?: string | null }
   return isThemeId(u?.theme) ? u.theme : "default";
 }
 
+/** Mức hiệu ứng chuyển động (Tài khoản → Màu giao diện) */
+export const UI_MOTIONS = ["FULL", "LIGHT", "OFF"] as const;
+export type UiMotion = (typeof UI_MOTIONS)[number];
+export const isUiMotion = (v: unknown): v is UiMotion => typeof v === "string" && (UI_MOTIONS as readonly string[]).includes(v);
+/**
+ * class đặt ở khung app (cạnh class theme):
+ *  - ui-compact: chế độ Gọn (đầu trang thấp, thẻ chấm công tối, menu dưới dạng thanh nổi)
+ *  - motion-light: chỉ chuyển cảnh nhẹ (tắt hiệu ứng lặp trang trí) · motion-off: tắt mọi hiệu ứng
+ */
+export function uiClass(u: { uiCompact?: boolean | null; uiMotion?: string | null } | null | undefined) {
+  return [u?.uiCompact ? "ui-compact" : "", u?.uiMotion === "LIGHT" ? "motion-light" : u?.uiMotion === "OFF" ? "motion-off" : ""].filter(Boolean).join(" ");
+}
+
 /** màu thanh trạng thái điện thoại (meta theme-color) = màu đầu trang */
 export const themeHeaderColor = (id: ThemeId | "trial") => (id === "trial" ? TRIAL_HEADER : THEMES.find((t) => t.id === id)!.header);

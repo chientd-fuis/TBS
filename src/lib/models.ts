@@ -192,6 +192,9 @@ const UserSchema = new Schema(
     managerStoreIds: { type: [Schema.Types.ObjectId], default: [] }, // cơ sở được quản lý thêm (ngoài cơ sở gốc)
     // màu giao diện app nhân viên (Tài khoản → Màu giao diện; lib/themes.ts). Thử việc luôn màu tím, bỏ qua trường này.
     theme: { type: String, enum: ["default", "red", "pink", "jade", "blue", "dark"], default: "default" },
+    // Tài khoản → Màu giao diện: chế độ Gọn (giao diện mới, lib/themes.ts uiClass) + mức hiệu ứng chuyển động
+    uiCompact: { type: Boolean, default: false },
+    uiMotion: { type: String, enum: ["FULL", "LIGHT", "OFF"], default: "FULL" },
   },
   { timestamps: true },
 );

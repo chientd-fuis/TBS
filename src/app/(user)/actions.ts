@@ -166,6 +166,23 @@ async function setMyTheme__(theme: string): Promise<{ ok?: boolean; error?: stri
   return { ok: true };
 }
 
+/** Tài khoản → Màu giao diện: chế độ Gọn + mức hiệu ứng (thử việc vẫn đổi được – chỉ khoá màu). */
+async function setMyUi__(input: { compact?: boolean; motion?: string }): Promise<{ ok?: boolean; error?: string }> {
+  const user = await requireActiveUser();
+  const { isUiMotion } = await import("@/lib/themes");
+  const set: Record<string, unknown> = {};
+  if (typeof input.compact === "boolean") set.uiCompact = input.compact;
+  if (input.motion !== undefined) {
+    if (!isUiMotion(input.motion)) return { error: "Mức hiệu ứng không hợp lệ" };
+    set.uiMotion = input.motion;
+  }
+  if (!Object.keys(set).length) return { ok: true };
+  const { User } = await import("@/lib/models");
+  await User.updateOne({ _id: user._id }, { $set: set });
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 /** Đồng ý Chính sách quyền riêng tư (popup khi có bản mới). version = bản nhân viên đã xem – admin vừa phát hành bản mới hơn thì bắt đọc lại. */
 async function acceptPrivacy__(version: number): Promise<{ ok?: boolean; error?: string }> {
   const user = await requireActiveUser();
@@ -188,4 +205,5 @@ export async function cancelAdjustment(...a: Parameters<typeof cancelAdjustment_
 export async function submitPayrollFeedback(...a: Parameters<typeof submitPayrollFeedback__>) { return track("App nhân viên", "submitPayrollFeedback", () => submitPayrollFeedback__(...a)); }
 export async function updateMyProfile(...a: Parameters<typeof updateMyProfile__>) { return track("App nhân viên", "updateMyProfile", () => updateMyProfile__(...a)); }
 export async function setMyTheme(...a: Parameters<typeof setMyTheme__>) { return track("App nhân viên", "setMyTheme", () => setMyTheme__(...a)); }
+export async function setMyUi(...a: Parameters<typeof setMyUi__>) { return track("App nhân viên", "setMyUi", () => setMyUi__(...a)); }
 export async function acceptPrivacy(...a: Parameters<typeof acceptPrivacy__>) { return track("App nhân viên", "acceptPrivacy", () => acceptPrivacy__(...a)); }

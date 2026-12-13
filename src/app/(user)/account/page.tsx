@@ -9,7 +9,8 @@ import { updateMyProfile } from "../actions";
 import { SignOutButton } from "@/components/user/AuthButtons";
 import ThemePicker from "@/components/user/ThemePicker";
 import { isThemeId } from "@/lib/themes";
-import { setMyTheme } from "../actions";
+import { setMyTheme, setMyUi } from "../actions";
+import UiModePicker from "@/components/user/UiModePicker";
 import { getSettings } from "@/lib/settings";
 import { isLocalEmail } from "@/lib/password";
 import { ChangePasswordForm, CreateLoginForm } from "@/components/user/PasswordForms";
@@ -27,6 +28,7 @@ export default async function AccountPage() {
     <>
       <Card title="Màu giao diện">
         <ThemePicker current={isThemeId(user.theme) ? user.theme : "default"} locked={!!user.probation} save={setMyTheme} />
+        <UiModePicker compact={!!user.uiCompact} motion={user.uiMotion === "LIGHT" || user.uiMotion === "OFF" ? user.uiMotion : "FULL"} save={setMyUi} />
       </Card>
       <Card title="Thông tin cá nhân">
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
