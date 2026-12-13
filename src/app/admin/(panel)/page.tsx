@@ -87,12 +87,13 @@ export default async function Dashboard({ searchParams }: { searchParams: Promis
     (show("stores") || show("payTotal") ? stores : []).map(async (s) => {
       const tz = s.timezone || "Asia/Ho_Chi_Minh";
       const today = localDate(now, tz);
-      const [shifts, atts, users, tpls] = await Promise.all([
+      const [shifts, atts, tpls] = await Promise.all([
         ShiftAssignment.find({ storeId: s._id, date: today, ...APPROVED_SHIFT }).lean(),
         Attendance.find({ storeId: s._id, workDate: today }).lean(),
-        User.find({ storeId: s._id, status: "ACTIVE" }).select("name").lean(),
         ShiftTemplate.find({ storeId: s._id, active: { $ne: false } }).select("startTime endTime").lean(),
       ]);
+      // tên theo người có ca / chấm công hôm nay ở cơ sở này – gồm cả nhân viên cơ sở khác sang hỗ trợ (trước chỉ lấy NV của cơ sở → hiện "?")
+      const users = await User.find({ _id: { $in: [...new Set([...shifts, ...atts].map((x) => String(x.userId)))] } }).select("name").lean();
       const name = new Map(users.map((u) => [String(u._id), u.name]));
       const working = atts.filter((a) => a.status === "OPEN");
       // badge Mới đến / Sắp hết ca / Làm thêm giờ cho người đang làm (chưa check-out)
