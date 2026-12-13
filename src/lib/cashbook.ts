@@ -165,12 +165,10 @@ export function rangeCashbook({ range, revenue, bills, moves, payroll = [] }: {
     { before: typeof moves; within: typeof moves },
     { before: typeof payroll; within: typeof payroll },
   ];
-  // Phiếu nộp TM → TK / rút TK → TM: trừ / cộng THẲNG vào 2 ô (dòng riêng), không gộp vào số tồn đầu kỳ –
-  // mọi phiếu tới hết kỳ đang xem đều hiện ở dòng "Nộp TM → TK" / "Rút TK → TM". Chỉ tính khi mở trang, không lưu số sau cộng.
-  const isSlip = (x: { kind: string }) => x.kind === "DEPOSIT" || x.kind === "WITHDRAW";
-  const slips = [...m.before, ...m.within].filter(isSlip);
-  const open = cashBalance({ revenue: r.before, bills: b.before, moves: m.before.filter((x) => !isSlip(x)), payroll: p.before });
-  const cur = cashBalance({ revenue: r.within, bills: b.within, moves: [...m.within.filter((x) => !isSlip(x)), ...slips], payroll: p.within });
+  // Phiếu nộp / rút tính theo ngày phiếu: trong kỳ → dòng riêng; kỳ trước → đã nằm trong số tồn (tồn kỳ sau = số dư cuối kỳ trước).
+  // Chỉ tính khi mở trang, không lưu số sau cộng.
+  const open = cashBalance({ revenue: r.before, bills: b.before, moves: m.before, payroll: p.before });
+  const cur = cashBalance({ revenue: r.within, bills: b.within, moves: m.within, payroll: p.within });
   return {
     opening: { tk: open.tk.balance, tm: open.tm.balance },
     tk: { ...cur.tk, balance: open.tk.balance + cur.tk.balance },

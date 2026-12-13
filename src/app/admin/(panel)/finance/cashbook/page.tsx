@@ -128,9 +128,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
   const dayRows = splitByRange(dayRevenueFromClosings(revClosings), range);
   const isTaken = (r: { storeId: string; date: string }) => counted.has(`${r.storeId}|${r.date}`);
   const sumTm = (xs: { tm: number }[]) => xs.reduce((s, r) => s + r.tm, 0);
-  // phiếu nộp / rút: trừ / cộng thẳng (không gộp vào số thực tế tồn đầu kỳ) – như ô Tiền mặt ở trên
-  const mvAll = splitByRange(moves, range);
-  const mv = { before: mvAll.before, within: [...mvAll.within, ...splitByRange(slips, { start: "", end: range.end }).within] };
+  const mv = splitByRange([...moves, ...slips], range);
   // danh sách phiếu nộp / rút: hiện tất cả (mới nhất trước), không lọc theo kỳ / tháng – số dư vẫn tính theo kỳ đang xem
   const monthSlips = slips;
   const openReal = actualCash(sumTm(dayRows.before.filter(isTaken)), mv.before);
@@ -213,14 +211,15 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
             title="🏦 Tài khoản"
             side={fund.tk}
             rows={!showHist ? [] : [
-              [`Tồn đọng đến ${prevEnd}`, fund.opening.tk, 1],
+              // admin khác: không thấy dòng nộp / rút – phiếu trong kỳ cộng / trừ thẳng vào số tồn
+              [`Tồn đọng đến ${prevEnd}`, owner ? fund.opening.tk : fund.opening.tk + fund.tk.transferIn - fund.tk.transferOut, 1],
               ["Doanh thu tài khoản", fund.tk.revenue, 1],
               ["Grab / Shopee (đã trừ phí sàn)", fund.tk.app, 1],
               ["Bill chuyển khoản", fund.tk.bills, -1],
               ["Thanh toán lương", fund.tk.payroll, -1],
-              ["Nộp TM → TK", fund.tk.transferIn, 1],
-              ["Rút TK → TM", fund.tk.transferOut, -1],
-              ...(owner ? ([["Rút lãi", fund.tk.take, -1], ["Bổ sung vốn", fund.tk.add, 1]] as [string, number, 1 | -1][]) : []),
+              ...(owner
+                ? ([["Nộp TM → TK", fund.tk.transferIn, 1], ["Rút TK → TM", fund.tk.transferOut, -1], ["Rút lãi", fund.tk.take, -1], ["Bổ sung vốn", fund.tk.add, 1]] as [string, number, 1 | -1][])
+                : []),
             ]}
           />
           <FundBox
@@ -228,17 +227,17 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
             side={fund.tm}
             sub={seeCount ? realTm : undefined}
             rows={!showHist ? [] : [
-              [`Tiền mặt tồn đến ${prevEnd}`, fund.opening.tm, 1],
+              [`Tiền mặt tồn đến ${prevEnd}`, owner ? fund.opening.tm : fund.opening.tm - fund.tm.transferOut + fund.tm.transferIn, 1],
               ["Doanh thu tiền mặt", fund.tm.revenue, 1],
-              ["Nộp TM → TK", fund.tm.transferOut, -1],
-              ["Rút TK → TM", fund.tm.transferIn, 1],
-              ...(owner ? ([["Đã rút", fund.tm.take, -1], ["Bổ sung vốn", fund.tm.add, 1]] as [string, number, 1 | -1][]) : []),
+              ...(owner
+                ? ([["Nộp TM → TK", fund.tm.transferOut, -1], ["Rút TK → TM", fund.tm.transferIn, 1], ["Đã rút", fund.tm.take, -1], ["Bổ sung vốn", fund.tm.add, 1]] as [string, number, 1 | -1][])
+                : []),
             ]}
             extra={
               seeCountDetail && <div className="mt-2 border-t border-dashed border-line-strong pt-2 text-xs">
                 <div className="flex items-center justify-between gap-2 text-ink/60">
                   <span>Thực tế tồn đến {prevEnd}</span>
-                  <span className="tabular-nums">{vnd(openReal)}</span>
+                  <span className="tabular-nums">{vnd(owner ? openReal : openReal - fund.tm.transferOut + fund.tm.transferIn)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-ink/70" title={`Tiền thực tế đã qua các cửa hàng lấy về và đếm trong ${short} (tích ở Đếm tiền)`}>✓ Đã lấy trong {short} ({dm(range.start)} – {dm(range.end)})</span>
@@ -270,7 +269,8 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
         </p>
       </Card>
 
-      {/* Phiếu nộp TM → TK / rút TK → TM: công khai cho mọi admin xem được sổ quỹ; chỉ Admin Tổng ghi / xoá. Không đổi doanh thu / chốt ca. */}
+      {/* Phiếu nộp TM → TK / rút TK → TM: chỉ Admin Tổng xem / ghi / xoá. Không đổi doanh thu / chốt ca. */}
+      {owner && (
       <Card title={`🔁 Phiếu nộp / rút TM ↔ TK · tất cả (${monthSlips.length})`}>
         <p className="mb-2 text-xs text-ink/60">
           Chỉ cộng / trừ vào tổng Tài khoản và Tiền mặt của sổ quỹ ở trên – doanh thu, chốt ca không đổi.
@@ -342,6 +342,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
           </ul>
         )}
       </Card>
+      )}
 
       {(owner || (showHist && histPays.length > 0)) && (
       <Card title={owner ? `Rút lãi / bổ sung vốn · ${rangeLabel}` : `Thanh toán lương · ${rangeLabel}${hist7 ? " · 7 ngày gần nhất" : ""}`}>

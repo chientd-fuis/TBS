@@ -47,20 +47,21 @@ test("Grab / Shopee: trừ phí sàn rồi cộng vào tài khoản (chưa cài 
   assert.equal(r.tm.balance, 0);
 });
 
-test("phiếu nộp / rút: trừ TM cộng TK thẳng, không gộp vào tồn đầu kỳ", () => {
+test("phiếu nộp / rút: kỳ trước nằm trong số tồn, trong kỳ là dòng riêng – tồn kỳ sau = số dư kỳ trước", () => {
   const moves = [
-    { date: "2026-10-15", kind: "DEPOSIT", amount: 300 },
+    { date: "2026-10-15", kind: "DEPOSIT", amount: 300 }, // kỳ trước → vào số tồn
     { date: "2026-11-04", kind: "WITHDRAW", amount: 50 },
     { date: "2026-12-20", kind: "DEPOSIT", amount: 999 }, // sau tháng đang xem → không tính
   ];
+  const oct = monthCashbook({ month: "2026-10", revenue: data.revenue, bills: [], moves });
   const nov = monthCashbook({ month: "2026-11", revenue: data.revenue, bills: [], moves });
-  assert.deepEqual(nov.opening, { tk: 1000, tm: 500 });
-  assert.equal(nov.tk.transferIn, 300);
+  assert.deepEqual(nov.opening, { tk: oct.tk.balance, tm: oct.tm.balance });
+  assert.deepEqual(nov.opening, { tk: 1300, tm: 200 });
+  assert.equal(nov.tk.transferIn, 0);
   assert.equal(nov.tk.transferOut, 50);
-  assert.equal(nov.tm.transferOut, 300);
   assert.equal(nov.tm.transferIn, 50);
-  assert.equal(nov.tk.balance, 1000 + 300 + 300 - 50);
-  assert.equal(nov.tm.balance, 500 + 200 - 300 + 50);
+  assert.equal(nov.tk.balance, 1300 + 300 - 50);
+  assert.equal(nov.tm.balance, 200 + 200 + 50);
 });
 
 test("kỳ sổ quỹ: ngày 11 tháng này → hết ngày 10 tháng sau", () => {
