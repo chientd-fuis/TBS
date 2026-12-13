@@ -9,6 +9,7 @@ import FaceCamera, { type FaceCapture } from "./FaceCamera";
 import { DeviceNotice } from "./DeviceNotice";
 import { fingerprint, useDevice } from "./useDevice";
 import type { CheckMethods } from "@/lib/checkin-methods";
+import CompactCheckIn from "./CompactCheckIn";
 
 type Result = {
   action: "CHECK_IN" | "CHECK_OUT";
@@ -55,7 +56,10 @@ export default function CheckInWidget({
   openAtMs = null,
   dateLabel,
   coworkers = [],
+  compact = false,
 }: {
+  /** chế độ Gọn (Tài khoản → Màu giao diện) → thẻ chấm công kiểu mới (CompactCheckIn) */
+  compact?: boolean;
   /** ca hôm nay đang / sắp làm → hiện giờ ca + đếm ngược tới giờ vào */
   shift?: { name: string; start: string; end: string; startMs: number } | null;
   /** giờ check-in của lượt đang mở (ms) → đếm "đã làm" */
@@ -106,6 +110,8 @@ export default function CheckInWidget({
     return () => window.clearInterval(t);
   }, []);
   const [localOpenAt, setLocalOpenAt] = useState<number | null | undefined>(undefined);
+  // chấm xong → hiệu ứng ăn mừng ở thẻ Gọn (tăng số mỗi lần)
+  const [celebrate, setCelebrate] = useState(0);
   const openAt = localOpenAt !== undefined ? localOpenAt : openAtMs;
   const workedMin = openNow && openAt ? Math.max(0, Math.floor((now - openAt) / 60_000)) : 0;
   const toStart = shift ? Math.ceil((shift.startMs - now) / 60_000) : null;
@@ -173,6 +179,8 @@ export default function CheckInWidget({
           : `Check-out thành công lúc ${res.pressedAt ?? res.time}${where} · ${res.roundedHours ?? 0}h tính công`,
         notes,
       );
+      if (navigator.vibrate) navigator.vibrate([20, 40, 30]);
+      setCelebrate((n) => n + 1);
       setLocalOpen(res.action === "CHECK_IN" ? res.time : null);
       setLocalOpenAt(res.action === "CHECK_IN" ? Date.now() : null);
       setStep("idle"); // quay về màn chính → thấy ngay nút CHECK-OUT sau khi check-in
@@ -236,6 +244,28 @@ export default function CheckInWidget({
           />
           <Button variant="ghost" className="mt-2 w-full" onClick={() => setStep("idle")}>Huỷ</Button>
         </Card>
+      ) : compact ? (
+        <CompactCheckIn
+          isCheckOut={isCheckOut}
+          locked={locked}
+          busy={step === "locating" || step === "sending"}
+          busyText={step === "locating" ? "Đang lấy vị trí…" : "Đang ghi nhận…"}
+          disabled={!deviceOk || !!locked || step === "locating" || step === "sending"}
+          onStart={start}
+          openNow={openNow}
+          openAt={openAt ?? null}
+          shift={shift}
+          storeName={storeName}
+          dateLabel={dateLabel}
+          supportNote={supportNote}
+          capNote={capNote}
+          coworkers={isCheckOut ? [] : coworkers}
+          wifiNames={wifiNames}
+          showWifi={methods.wifi && !isCheckOut}
+          faceMode={methods.face}
+          celebrate={celebrate}
+          deviceLoading={device.state === "loading"}
+        />
       ) : (
         <section className="flex flex-col items-center gap-3.5 rounded-3xl bg-card p-4 text-center shadow-[0_6px_18px_rgba(122,74,20,.08)] ring-1 ring-line">
           {/* trạng thái + ngày */}

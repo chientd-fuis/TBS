@@ -3,7 +3,7 @@ import { requireActiveUser } from "@/lib/guards";
 import { APPROVED_SHIFT, Attendance, ShiftAssignment, Store, User } from "@/lib/models";
 import { localDate, localTime, viDate, zonedToDate } from "@/lib/time";
 import { Badge } from "@/components/ui";
-import { Camera, ChevronRight, Package } from "lucide-react";
+import { CalendarPlus, Camera, ChevronRight, Flame, Package, Sun, Moon } from "lucide-react";
 import { minutesVi } from "@/lib/format";
 import CheckInWidget from "@/components/user/CheckInWidget";
 import { anyMethods, methodsOf } from "@/lib/checkin-methods";
@@ -103,13 +103,52 @@ export default async function HomePage() {
     }
   }
   const wd = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"][new Date(`${today}T00:00:00`).getDay()];
+  // chế độ Gọn: lời chào + chuỗi ngày vào ca đúng giờ liên tiếp
+  const compact = !!user.uiCompact;
+  let streak = 0;
+  if (compact) {
+    const recent = await Attendance.find({ userId: user._id, shiftAssignmentId: { $ne: null }, status: { $in: ["COMPLETED", "OPEN"] } })
+      .sort({ checkInAt: -1 })
+      .limit(60)
+      .select("workDate lateMinutes")
+      .lean();
+    const lateDay = new Map<string, boolean>();
+    for (const a of recent) lateDay.set(a.workDate, (lateDay.get(a.workDate) ?? false) || (a.lateMinutes ?? 0) > 0);
+    for (const late of lateDay.values()) {
+      if (late) break;
+      streak++;
+    }
+  }
+  const hour = Number(localTime(new Date(), tz).slice(0, 2));
+  const greet = hour < 11 ? "Chào buổi sáng" : hour < 14 ? "Chào buổi trưa" : hour < 18 ? "Chào buổi chiều" : "Chào buổi tối";
+  const firstName = (user.name || "").trim().split(/\s+/).slice(-2).join(" ");
+  const chip = "flex items-center gap-2 rounded-2xl bg-card p-2.5 text-[13px] font-extrabold shadow-[0_1px_0_var(--color-line),0_6px_16px_rgba(84,36,36,.06)] transition active:scale-95";
   const tile = "flex min-h-28 flex-col gap-2 rounded-2xl bg-card p-3.5 ring-1 ring-line hover:bg-primary-light";
 
   return (
     <>
       {news.length > 0 && <WhatsNew items={news} as="user" helpHref="/whats-new" />}
       <ReminderBoard items={board} />
+      {compact && (
+        <div className="flex items-center gap-2 px-1">
+          {hour >= 6 && hour < 18 ? (
+            <Sun size={18} className="fx-loop shrink-0 text-primary-dark animate-[tbs-spin_12s_linear_infinite]" aria-hidden />
+          ) : (
+            <Moon size={18} className="shrink-0 text-accent" aria-hidden />
+          )}
+          <span className="min-w-0 flex-1 truncate text-[15px] font-extrabold">
+            {greet}, {firstName}
+          </span>
+          {streak > 0 && (
+            <span title="Số ngày liên tiếp vào ca đúng giờ" className="flex shrink-0 items-center gap-1 rounded-full bg-ink px-2.5 py-1 text-xs font-black text-cream">
+              <Flame size={15} className="fx-loop origin-bottom fill-[#e8590c] text-primary animate-[tbs-flame_.9s_ease-in-out_infinite]" aria-hidden />
+              {streak} ngày đúng giờ
+            </span>
+          )}
+        </div>
+      )}
       <CheckInWidget
+        compact={compact}
         methods={methods}
         wifiNames={wifiNames}
         openSince={open ? localTime(open.checkInAt, tz) : null}
@@ -155,6 +194,30 @@ export default async function HomePage() {
               <ChevronRight size={20} className="shrink-0 text-accent" aria-hidden />
             </Link>
           )}
+          {compact ? (
+            <section className="grid grid-cols-3 gap-2" aria-label="Việc trong ca">
+              <Link href="/closing" className={chip}>
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-primary-light text-accent">
+                  <Camera size={17} aria-hidden />
+                </span>
+                Chốt ca
+              </Link>
+              {goodsOn && (
+                <Link href="/receive" className={chip}>
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-rose-bg text-accent">
+                    <Package size={17} aria-hidden />
+                  </span>
+                  Hàng hoá
+                </Link>
+              )}
+              <Link href="/schedule/register" className={chip}>
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-ok-bg text-good">
+                  <CalendarPlus size={17} aria-hidden />
+                </span>
+                Đăng ký ca
+              </Link>
+            </section>
+          ) : (
           <section className="space-y-2">
             <h2 className="text-[13px] font-bold tracking-wide text-accent uppercase">Việc trong ca</h2>
             <div className="grid grid-cols-2 gap-2.5">
@@ -176,6 +239,7 @@ export default async function HomePage() {
               )}
             </div>
           </section>
+          )}
         </>
       )}
       <section className="space-y-2.5 rounded-2xl bg-card p-3.5 text-sm ring-1 ring-line">
