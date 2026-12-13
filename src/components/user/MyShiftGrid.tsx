@@ -55,6 +55,7 @@ export default function MyShiftGrid({
   cells,
   storeNames,
   holidays = {},
+  coworkers = {},
 }: {
   mode: "week" | "month";
   days: string[];
@@ -63,6 +64,8 @@ export default function MyShiftGrid({
   cells: Record<string, BoardChip[]>;
   storeNames: Record<string, string>;
   holidays?: Record<string, { name: string; multiplier: number }>;
+  /** id ca được xếp → tên nhân viên cùng ca (cùng cơ sở làm ca đó) */
+  coworkers?: Record<string, string[]>;
 }) {
   const list = (d: string, t: string) => [...(cells[`${d}|${t}`] ?? [])].sort((a, b) => RANK[a.state] - RANK[b.state]);
   // mặc định chọn ô hôm nay có ca (nếu có)
@@ -162,7 +165,7 @@ export default function MyShiftGrid({
         </div>
       )}
 
-      <Detail sel={sel} templates={templates} list={list} storeNames={storeNames} holidays={holidays} />
+      <Detail sel={sel} templates={templates} list={list} storeNames={storeNames} holidays={holidays} coworkers={coworkers} />
       <Legend />
     </div>
   );
@@ -188,12 +191,14 @@ function Detail({
   list,
   storeNames,
   holidays,
+  coworkers,
 }: {
   sel: string | null;
   templates: BoardTpl[];
   list: (d: string, t: string) => BoardChip[];
   storeNames: Record<string, string>;
   holidays: Record<string, { name: string; multiplier: number }>;
+  coworkers: Record<string, string[]>;
 }) {
   if (!sel) return <p className="text-center text-xs text-ink/60">Bấm vào ô để xem chi tiết ca.</p>;
   const [d, tid] = sel.split("|");
@@ -221,6 +226,18 @@ function Detail({
                 <div className="min-w-0 flex-1 leading-relaxed">
                   <b>{c.live ? "Đang trong ca" : lk.label}</b>
                   {c.tag?.kind === "away" && <span> · tại {storeNames[c.tag.storeId] ?? c.tag.label}</span>}
+                  {(() => {
+                    // key "s:<id>" (ca đã duyệt) / "p:<id>" (chờ duyệt) → người cùng ca
+                    const id = /^[sp]:/.test(c.key) ? c.key.slice(2) : "";
+                    const co = id ? coworkers[id] : undefined;
+                    if (!id) return null;
+                    const at = c.tag?.kind === "away" ? ` tại ${storeNames[c.tag.storeId] ?? c.tag.label}` : "";
+                    return (
+                      <span className="block text-ink/80">
+                        👥 Cùng ca{at}: {co?.length ? <b>{co.join(", ")}</b> : <span className="text-ink/60">chưa có ai khác</span>}
+                      </span>
+                    );
+                  })()}
                   {c.state === "missed" && <span className="block text-ink/70">Có lịch nhưng không chấm công – liên hệ quản lý nếu có nhầm lẫn.</span>}
                   {c.state === "upcoming" && <span className="block text-ink/70">Nhớ chấm công khi vào ca.</span>}
                   {c.state === "pending" && <span className="block text-ink/70">Đang chờ admin duyệt.</span>}

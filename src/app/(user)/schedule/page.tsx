@@ -85,6 +85,40 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       </div>
     );
   };
+  // bấm ô xem chi tiết: nhân viên CÙNG CA (cùng cơ sở – ca đi hỗ trợ thì người ở cơ sở đó, cùng ngày, giờ chồng nhau ≥ 30 phút)
+  const toMin = (t?: string | null) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : 0);
+  const span = (s: { startTime?: string | null; endTime?: string | null }) => {
+    const a = toMin(s.startTime);
+    let b = toMin(s.endTime);
+    if (b <= a) b += 24 * 60; // qua đêm
+    return [a, b] as const;
+  };
+  const myShifts = mine.filter((m) => m.status !== "REJECTED" && m.startTime && m.endTime);
+  const others = myShifts.length
+    ? await ShiftAssignment.find({
+        userId: { $ne: user._id },
+        date: { $in: [...new Set(myShifts.map((m) => m.date))] },
+        storeId: { $in: [...new Set(myShifts.map((m) => String(m.storeId)))] },
+        ...APPROVED_SHIFT,
+      })
+        .select("userId storeId date startTime endTime")
+        .lean()
+    : [];
+  const otherNames = new Map(
+    (await User.find({ _id: { $in: [...new Set(others.map((o) => String(o.userId)))] } }).select("name").lean()).map((u) => [String(u._id), u.name || "?"]),
+  );
+  const coworkers: Record<string, string[]> = {};
+  for (const m of myShifts) {
+    const [a, b] = span(m);
+    const names = others
+      .filter((o) => o.date === m.date && String(o.storeId) === String(m.storeId) && o.startTime && o.endTime)
+      .filter((o) => {
+        const [c, d] = span(o);
+        return Math.min(b, d) - Math.max(a, c) >= 30;
+      })
+      .map((o) => otherNames.get(String(o.userId)) ?? "?");
+    if (names.length) coworkers[String(m._id)] = [...new Set(names)].sort((x, y) => x.localeCompare(y));
+  }
   const approvedCount = (days: string[]) => mine.filter((m) => days.includes(m.date) && (m.status ?? "APPROVED") === "APPROVED").length;
   const pendingCount = mine.filter((m) => m.status === "PENDING").length;
   const nextWeek = addDays(weekStartOf(today), 7);
@@ -174,7 +208,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
               {all ? (
                 <MonthShiftBoard month={ws.slice(0, 7)} today={today} {...board} compactLegend linkable={false} meId={String(user._id)} />
               ) : (
-                <MyShiftGrid key={ws} mode="week" today={today} days={board.days} templates={board.templates} cells={board.cells} storeNames={board.storeNames} holidays={board.holidays} />
+                <MyShiftGrid key={ws} mode="week" today={today} days={board.days} templates={board.templates} cells={board.cells} storeNames={board.storeNames} holidays={board.holidays} coworkers={coworkers} />
               )}
             </Card>
           )}
@@ -193,7 +227,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
               {all ? (
                 <MonthShiftBoard month={month} today={today} {...board} compactLegend linkable={false} meId={String(user._id)} />
               ) : (
-                <MyShiftGrid key={month} mode="month" today={today} days={board.days} templates={board.templates} cells={board.cells} storeNames={board.storeNames} holidays={board.holidays} />
+                <MyShiftGrid key={month} mode="month" today={today} days={board.days} templates={board.templates} cells={board.cells} storeNames={board.storeNames} holidays={board.holidays} coworkers={coworkers} />
               )}
               <p className="mt-2 text-center text-sm">
                 Tháng này bạn có <b>{approvedCount(daysOfMonth(month))}</b> ca đã duyệt.
