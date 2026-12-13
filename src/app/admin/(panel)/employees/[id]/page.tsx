@@ -97,6 +97,7 @@ export default async function EmployeeDetail({ params, searchParams }: { params:
     <>
       <PageTitle sub={u.noLogin ? "Không có tài khoản đăng nhập (admin tạo để nhập chấm công / tính lương)" : isLocalEmail(u.email) ? `Tên đăng nhập: ${u.username ?? "—"} · chưa gắn Gmail` : u.email}>
         <Link href="/admin/employees" className="text-sm font-normal underline">Nhân viên</Link> / {u.name}
+        {u.status === "INACTIVE" && <span className="ml-2 inline-block rounded-full bg-mute-bg px-2.5 py-0.5 align-middle text-sm font-semibold text-mute-fg ring-1 ring-mute-line">Đã nghỉ việc</span>}
       </PageTitle>
       {transferred && <Alert tone="green">Đã chuyển toàn bộ dữ liệu từ tài khoản Gmail cũ sang {u.email} và xoá tài khoản cũ.</Alert>}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -132,7 +133,8 @@ export default async function EmployeeDetail({ params, searchParams }: { params:
               </p>
             </div>
           </div>
-          <ActionForm action={updateEmployee}>
+          {/* lưu xong giữ giá trị vừa lưu (VD Trạng thái = Nghỉ việc), không reset về lúc mở trang */}
+          <ActionForm action={updateEmployee} resetOnOk={false}>
             <input type="hidden" name="userId" value={String(u._id)} />
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Họ tên"><Input name="name" defaultValue={u.name} /></Field>

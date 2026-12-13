@@ -20,6 +20,7 @@ export function ActionForm({
   variant = "primary",
   confirm,
   buttonClassName,
+  resetOnOk = true,
 }: {
   action: (s: State, fd: FormData) => Promise<State>;
   children?: ReactNode;
@@ -30,9 +31,11 @@ export function ActionForm({
   confirm?: string;
   /** class thêm cho nút gửi (VD w-full để các nút cùng cột rộng bằng nhau) */
   buttonClassName?: string;
+  /** form sửa thông tin: lưu xong GIỮ giá trị vừa lưu (không reset về giá trị lúc mở trang) */
+  resetOnOk?: boolean;
 }) {
   // lỗi → giữ nguyên dữ liệu đã nhập (không để React tự xoá form); thành công → reset như cũ
-  const { state, pending, formRef, submit } = useSafeAction(action, null);
+  const { state, pending, formRef, submit } = useSafeAction(action, null, { resetOnOk });
   const confirmed = useRef(false);
   const [asking, setAsking] = useState(false);
   return (
