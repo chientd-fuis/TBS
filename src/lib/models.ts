@@ -1342,3 +1342,30 @@ const ErrorLogSchema = new Schema({
   expireAt: { type: Date, expires: 0 }, // TTL: tự xoá khi tới hạn (= lúc ghi + số ngày trong Cài đặt)
 });
 export const ErrorLog = getModel("ErrorLog", ErrorLogSchema);
+
+/* ---------- Tổng kết năm (Bảng lương → Tổng kết năm): công bố vinh danh từng mục ---------- */
+const YearAwardSchema = new Schema(
+  {
+    year: { type: String, required: true }, // "2026"
+    scope: { type: String, required: true }, // "all" = cả chuỗi | storeId
+    category: { type: String, required: true }, // ontime | hours | income | bonus | cashier (lib/year-award-meta.ts)
+    winners: [{ _id: false, userId: Schema.Types.ObjectId, name: String, rank: Number, bonus: Number, bonusId: Schema.Types.ObjectId, line: String }],
+    bonusMonth: String, // YYYY-MM – tháng lương ghi khoản thưởng
+    public: { type: Boolean, default: false }, // công khai → popup cho toàn nhân viên (trong phạm vi)
+    message: String,
+    publishedAt: Date,
+    publishedBy: String,
+  },
+  { timestamps: true },
+);
+YearAwardSchema.index({ year: 1, scope: 1, category: 1 }, { unique: true });
+export const YearAward = getModel("YearAward", YearAwardSchema);
+
+/** Nhân viên đã xem popup công bố tổng kết năm (mỗi mục 1 lần) */
+const YearAwardSeenSchema = new Schema({
+  awardId: { type: Schema.Types.ObjectId, required: true },
+  userId: { type: Schema.Types.ObjectId, required: true },
+  seenAt: { type: Date, default: Date.now },
+});
+YearAwardSeenSchema.index({ awardId: 1, userId: 1 }, { unique: true });
+export const YearAwardSeen = getModel("YearAwardSeen", YearAwardSeenSchema);

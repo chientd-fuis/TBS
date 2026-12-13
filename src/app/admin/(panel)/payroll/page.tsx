@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { requirePerm } from "@/lib/guards";
+import YearSummary from "./YearSummary";
 import { Attendance, BonusPenalty, Payroll, PayrollItem, Store, User, type BpDetail, type ExtrasNote } from "@/lib/models";
 import { payStoreFilter } from "@/lib/attendance";
 import { hoursShort } from "@/lib/overtime";
@@ -27,7 +28,7 @@ const k = (n: number) => (n % 1000 === 0 ? `${n / 1000}k` : n.toLocaleString("vi
  * → "Đã trả" (từng người hoặc cả bảng) = khoá → "Mở khoá" bắt buộc lý do.
  */
 export default async function PayrollAdmin({ searchParams }: { searchParams: Promise<{ store?: string; month?: string; hide?: string }> }) {
-  await requirePerm("payroll");
+  const admin = await requirePerm("payroll");
   const sp = await searchParams;
   const stores = await Store.find({ active: true }).sort({ name: 1 }).lean();
   const store = stores.find((s) => String(s._id) === sp.store) ?? stores[0];
@@ -318,6 +319,16 @@ export default async function PayrollAdmin({ searchParams }: { searchParams: Pro
           bps={bps}
         />
       )}
+
+      {/* Tổng kết năm: bấm "Xem tổng kết năm" mới tải; công bố vinh danh chỉ Admin Tổng */}
+      <YearSummary
+        stores={stores.map((s) => ({ id: String(s._id), name: s.name }))}
+        years={Array.from({ length: 4 }, (_, i) => String(Number(localMonth(new Date(), tz).slice(0, 4)) - i))}
+        defYear={localMonth(new Date(), tz).slice(5) === "01" ? String(Number(localMonth(new Date(), tz).slice(0, 4)) - 1) : localMonth(new Date(), tz).slice(0, 4)}
+        defScope="all"
+        owner={admin.kind === "OWNER"}
+        nextMonth={localMonth(new Date(), tz)}
+      />
 
       {payroll?.status === "PAID" && (
         <Card title="Mở khoá cả bảng lương">
