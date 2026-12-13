@@ -24,7 +24,7 @@ export default async function RegRequestAlert({ userId, tz }: { userId: Types.Ob
           </p>
           <div className="mt-2 flex items-center justify-between gap-2">
             <WeekOffButton weekStart={r.weekStart} />
-            <LinkButton href={`/schedule/register?week=${r.weekStart}`} className="px-3 py-1.5">
+            <LinkButton href={`/schedule/register?week=${r.weekStart}`} className="btn-shine px-3 py-1.5">
               <CalendarPlus size={16} /> Đăng ký ca
             </LinkButton>
           </div>

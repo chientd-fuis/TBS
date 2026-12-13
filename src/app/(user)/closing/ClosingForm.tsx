@@ -204,7 +204,7 @@ export default function ClosingForm({
                 ? "Chụp phiếu / màn hình doanh thu cuối ca – AI sẽ đọc và điền sẵn số liệu bên dưới để bạn kiểm tra."
                 : "Chụp phiếu / màn hình doanh thu cuối ca để gửi kèm vào nhóm (chưa bật AI đọc ảnh – nhập số bằng tay)."}
             </p>
-            <Button className="w-full py-3 text-base" variant="secondary" disabled={busy || device.state !== "APPROVED"} onClick={() => setShooting(true)}>
+            <Button className="btn-shine w-full py-3 text-base" variant="secondary" disabled={busy || device.state !== "APPROVED"} onClick={() => setShooting(true)}>
               <Camera size={18} /> Chụp ảnh chốt ca
             </Button>
           </>
@@ -356,7 +356,7 @@ export default function ClosingForm({
           <Textarea rows={2} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} placeholder="VD: thiếu 20k do trả lại khách" />
         </Field>
         <Button
-          className="mt-3 w-full py-3 text-base"
+          className="btn-shine mt-3 w-full py-3 text-base"
           variant="secondary"
           disabled={busy || !ready || ocr?.state === "reading" || device.state !== "APPROVED"}
           onClick={() => submit()}

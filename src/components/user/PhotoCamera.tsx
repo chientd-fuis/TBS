@@ -82,7 +82,7 @@ export default function PhotoCamera({
         </button>
       </div>
       {status === "error" && <p className="text-center text-sm text-danger">{error}</p>}
-      <Button type="button" className="w-full py-3 text-base" disabled={status !== "ready" || photos.length >= max} onClick={shoot}>
+      <Button type="button" className="btn-shine w-full py-3 text-base" disabled={status !== "ready" || photos.length >= max} onClick={shoot}>
         <Camera size={18} /> {shootLabel ?? (photos.length >= max ? `Đã đủ ${max} ảnh` : `Chụp ảnh (${photos.length}/${max})`)}
       </Button>
       {photos.length > 0 && (

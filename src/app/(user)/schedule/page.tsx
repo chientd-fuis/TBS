@@ -193,7 +193,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: Pro
       </div>
       {all && <p className="text-xs text-ink/60">Lịch làm việc của {store?.name}. Tên <b className="rounded bg-primary px-1 text-on-primary">được tô màu</b> là bạn.</p>}
 
-      <LinkButton href={`/schedule/register?week=${ws >= nextWeek ? ws : nextWeek}`} className="w-full">
+      <LinkButton href={`/schedule/register?week=${ws >= nextWeek ? ws : nextWeek}`} className="btn-shine w-full py-3 text-base">
         📝 Đăng ký ca {ws >= nextWeek ? "tuần này đang xem" : "tuần sau"}
       </LinkButton>
       {pendingCount > 0 && <Alert tone="orange">Bạn có {pendingCount} ca đăng ký đang chờ admin duyệt ({all ? "ô màu cam" : "ô ?"}).</Alert>}

@@ -137,7 +137,7 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
             )}
           </Card>
           <Card title="Phản hồi / khiếu nại">
-            <ActionForm action={submitPayrollFeedback} submitLabel="Gửi phản hồi" successText="Đã gửi phản hồi tới admin">
+            <ActionForm action={submitPayrollFeedback} submitLabel="Gửi phản hồi" buttonClassName="btn-shine" successText="Đã gửi phản hồi tới admin">
               <input type="hidden" name="itemId" value={String(item._id)} />
               <Textarea name="content" rows={2} placeholder="VD: Khoản phạt ngày 05/11 chưa đúng vì…" />
             </ActionForm>

@@ -419,3 +419,37 @@ body {
   from { transform: translateX(-100%); }
   to { transform: translateX(0); }
 }
+
+/* Nút "sáng loáng": vệt sáng chạy ngang định kỳ – nút hành động chính (đăng ký ca, chụp ảnh, chốt ca, gửi phản hồi).
+   Giữ màu nền của variant; tắt khi nút bị khoá / máy bật Giảm chuyển động. */
+.btn-shine {
+  position: relative;
+  overflow: hidden;
+  font-weight: 800;
+  box-shadow: 0 6px 16px rgb(84 36 36 / 0.16), inset 0 -3px 0 rgb(0 0 0 / 0.1);
+}
+.btn-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.55) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: tbs-shine 2.6s ease-in-out 0.8s infinite;
+}
+.btn-shine:disabled,
+.btn-shine[aria-disabled="true"] {
+  box-shadow: none;
+}
+.btn-shine:disabled::after,
+.btn-shine[aria-disabled="true"]::after {
+  animation: none;
+  opacity: 0;
+}
+@keyframes tbs-shine {
+  0% { transform: translateX(-120%); }
+  55%, 100% { transform: translateX(120%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .btn-shine::after { animation: none; opacity: 0; }
+}

@@ -158,7 +158,7 @@ export default function RegisterForm({
             {changes ? `${changes} thay đổi chưa gửi` : "Không có thay đổi"}
           </span>
         </div>
-        <Button onClick={submit} disabled={pending || !changes} className="px-5">
+        <Button onClick={submit} disabled={pending || !changes} className="btn-shine px-5 py-2.5">
           {pending && <Loader2 size={16} className="animate-spin" />} Gửi đăng ký
         </Button>
       </div>

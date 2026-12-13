@@ -172,7 +172,7 @@ export default function FaceCamera({
                   : "✅ Sẵn sàng – bấm nút bên dưới"}
           </p>
           {error && <p className="text-center text-sm text-danger">{error}</p>}
-          <Button className="w-full py-3 text-base" disabled={!faceOk || busy || disabled} onClick={capture}>
+          <Button className="btn-shine w-full py-3 text-base" disabled={!faceOk || busy || disabled} onClick={capture}>
             {busy ? <Loader2 className="animate-spin" size={18} /> : <Camera size={18} />} {buttonLabel}
           </Button>
         </>
