@@ -64,6 +64,20 @@ test("phiếu nộp / rút: kỳ trước nằm trong số tồn, trong kỳ là
   assert.equal(nov.tm.balance, 200 + 200 + 50);
 });
 
+test("phiếu chi: chỉ trừ khi tất toán, đúng ô TM / TK, theo ngày tất toán", () => {
+  const advances = [
+    { date: "2026-10-25", amount: 100, account: "TK" }, // tất toán kỳ trước → vào số tồn
+    { date: "2026-11-09", amount: 30, account: "TM" },
+    { date: "2026-11-10", amount: 20, account: "TK" },
+  ];
+  const nov = monthCashbook({ month: "2026-11", revenue: data.revenue, bills: [], moves: [], advances });
+  assert.deepEqual(nov.opening, { tk: 900, tm: 500 });
+  assert.equal(nov.tk.advance, 20);
+  assert.equal(nov.tm.advance, 30);
+  assert.equal(nov.tk.balance, 900 + 300 - 20);
+  assert.equal(nov.tm.balance, 500 + 200 - 30);
+});
+
 test("kỳ sổ quỹ: ngày 11 tháng này → hết ngày 10 tháng sau", () => {
   assert.equal(periodOf("2026-12-10"), "2026-11");
   assert.equal(periodOf("2026-12-11"), "2026-12");

@@ -841,7 +841,10 @@ const ExpenseSchema = new Schema(
     allocation: { type: String, enum: ["REVENUE", "EQUAL", "CUSTOM"], default: "REVENUE" },
     customShares: [ShareSchema],
     // OWNER = Admin Tổng trả / chuyển khoản · CASHBOX = lấy tiền két (đã nằm trong "Thu chi" chốt ca → không cộng lại)
-    paidFrom: { type: String, enum: ["OWNER", "CASHBOX"], default: "OWNER" },
+    // ADVANCE = phiếu chi: admin bỏ tiền túi chi trước, cuối kỳ tất toán (settle) → sổ quỹ trừ TM / TK vào ngày tất toán
+    paidFrom: { type: String, enum: ["OWNER", "CASHBOX", "ADVANCE"], default: "OWNER" },
+    // phiếu chi đã tất toán: trả lại admin từ tiền mặt (TM) hay tài khoản (TK), ngày nào (trống = chưa tất toán)
+    settle: { account: { type: String, enum: ["TM", "TK"] }, date: String, by: String },
     // có tính vào chi phí lãi lỗ không (trống = theo mục: lương/thưởng không tính, còn lại tính)
     countInCost: Boolean,
     ocr: { status: { type: String, enum: ["NONE", "OK", "FAILED"], default: "NONE" }, amount: Number, date: String },

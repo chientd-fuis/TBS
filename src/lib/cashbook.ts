@@ -20,7 +20,22 @@ export const CASH_KINDS = [
 export const cashKindOf = (m: { kind: string; account?: string | null }) =>
   CASH_KINDS.find((k) => k.kind === m.kind && (k.account ?? null) === (m.kind === "TAKE" || m.kind === "ADD" ? (m.account ?? "TK") : null));
 
-export type CashSide = { revenue: number; /** Grab + Shopee sau phí sàn (hãng chuyển về tài khoản) */ app: number; bills: number; payroll: number; take: number; add: number; transferIn: number; transferOut: number; balance: number };
+export type CashSide = {
+  revenue: number;
+  /** Grab + Shopee sau phí sàn (hãng chuyển về tài khoản) */
+  app: number;
+  bills: number;
+  payroll: number;
+  take: number;
+  add: number;
+  transferIn: number;
+  transferOut: number;
+  /** phiếu chi đã tất toán (trả lại admin đã chi trước) từ ô này */
+  advance: number;
+  balance: number;
+};
+/** Phiếu chi đã tất toán: trừ ô TM / TK vào ngày tất toán */
+export type CashAdvance = { amount: number; account: string };
 
 /** Phiếu "Thanh toán lương" tự sinh từ bảng lương đã trả (trừ tài khoản) – không lưu riêng: mở khoá "Đã trả" là tự mất. */
 export type PayEntry = { date: string; amount: number; note: string };
@@ -100,7 +115,13 @@ export function recountCash({ counted, dayTm, closingTm, original }: { counted: 
   return { newTm, original: base, diff: newTm - base };
 }
 
-export function cashBalance({ revenue, bills, moves, payroll = [] }: { revenue: { tk: number; tm: number; app?: number }[]; bills: { amount: number }[]; moves: CashMove[]; payroll?: { amount: number }[] }) {
+export function cashBalance({ revenue, bills, moves, payroll = [], advances = [] }: {
+  revenue: { tk: number; tm: number; app?: number }[];
+  bills: { amount: number }[];
+  moves: CashMove[];
+  payroll?: { amount: number }[];
+  advances?: CashAdvance[];
+}) {
   const sum = (xs: number[]) => xs.reduce((s, x) => s + (Number(x) || 0), 0);
   const of = (kind: CashKind, acc?: CashAccount) =>
     sum(moves.filter((m) => m.kind === kind && (!acc || (m.account ?? "TK") === acc)).map((m) => m.amount));
@@ -109,7 +130,19 @@ export function cashBalance({ revenue, bills, moves, payroll = [] }: { revenue: 
   const side = (revenue: number, billsAmt: number, pay: number, acc: CashAccount, tIn: number, tOut: number, app = 0): CashSide => {
     const take = of("TAKE", acc);
     const add = of("ADD", acc);
-    return { revenue, app, bills: billsAmt, payroll: pay, take, add, transferIn: tIn, transferOut: tOut, balance: revenue + app - billsAmt - pay - take + add + tIn - tOut };
+    const advance = sum(advances.filter((a) => a.account === acc).map((a) => a.amount));
+    return {
+      revenue,
+      app,
+      bills: billsAmt,
+      payroll: pay,
+      take,
+      add,
+      transferIn: tIn,
+      transferOut: tOut,
+      advance,
+      balance: revenue + app - billsAmt - pay - take + add + tIn - tOut - advance,
+    };
   };
   return {
     // lương đã trả: chuyển khoản từ tài khoản
@@ -152,23 +185,26 @@ export function splitByRange<T extends { date: string }>(xs: T[], { start, end }
  * Sổ quỹ theo kỳ (11 → 10) hoặc theo tháng: số dư cuối kỳ trước (tính lại từ toàn bộ phiếu → sửa phiếu kỳ trước tự đổi số tồn kỳ sau)
  * + các khoản phát sinh trong kỳ. Phiếu sau kỳ đang xem không tính (xem kỳ cũ = số dư cuối kỳ đó).
  */
-export function rangeCashbook({ range, revenue, bills, moves, payroll = [] }: {
+export function rangeCashbook({ range, revenue, bills, moves, payroll = [], advances = [] }: {
   range: CashRange;
   revenue: { date: string; tk: number; tm: number; app?: number }[];
   bills: { date: string; amount: number }[];
   moves: (CashMove & { date: string })[];
   payroll?: { date: string; amount: number }[];
+  /** phiếu chi đã tất toán – date = ngày tất toán */
+  advances?: (CashAdvance & { date: string })[];
 }) {
-  const [r, b, m, p] = [revenue, bills, moves, payroll].map((xs) => splitByRange(xs as { date: string }[], range)) as [
+  const [r, b, m, p, a] = [revenue, bills, moves, payroll, advances].map((xs) => splitByRange(xs as { date: string }[], range)) as [
     { before: typeof revenue; within: typeof revenue },
     { before: typeof bills; within: typeof bills },
     { before: typeof moves; within: typeof moves },
     { before: typeof payroll; within: typeof payroll },
+    { before: typeof advances; within: typeof advances },
   ];
   // Phiếu nộp / rút tính theo ngày phiếu: trong kỳ → dòng riêng; kỳ trước → đã nằm trong số tồn (tồn kỳ sau = số dư cuối kỳ trước).
   // Chỉ tính khi mở trang, không lưu số sau cộng.
-  const open = cashBalance({ revenue: r.before, bills: b.before, moves: m.before, payroll: p.before });
-  const cur = cashBalance({ revenue: r.within, bills: b.within, moves: m.within, payroll: p.within });
+  const open = cashBalance({ revenue: r.before, bills: b.before, moves: m.before, payroll: p.before, advances: a.before });
+  const cur = cashBalance({ revenue: r.within, bills: b.within, moves: m.within, payroll: p.within, advances: a.within });
   return {
     opening: { tk: open.tk.balance, tm: open.tm.balance },
     tk: { ...cur.tk, balance: open.tk.balance + cur.tk.balance },

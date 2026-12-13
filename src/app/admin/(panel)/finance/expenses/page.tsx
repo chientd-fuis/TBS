@@ -140,13 +140,22 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
                       <div className="mt-1 flex flex-wrap gap-1">
                         {e.scope === "STORE" && e.storeId && <Badge tone="yellow">Gắn riêng: {storeName.get(String(e.storeId)) ?? "?"}</Badge>}
                         {e.paidFrom === "CASHBOX" && <Badge tone="gray">Tiền két – không cộng</Badge>}
+                        {e.paidFrom === "ADVANCE" && (
+                          <Badge tone={e.settle?.account ? "green" : "orange"}>
+                            Phiếu chi · {e.settle?.account ? `đã tất toán ${e.settle.account}` : "chưa tất toán"}
+                          </Badge>
+                        )}
                         {e.paidFrom !== "CASHBOX" && !isCountedExpense(e) && <Badge tone="orange">Không tính chi phí</Badge>}
                         {e.kind === "TRANSFER" && <Badge tone="gray">Chuyển khoản</Badge>}
                         <Badge tone={tg[1]}>TG: {tg[0]}</Badge>
                       </div>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
-                      <Link href={`/admin/finance/expenses?month=${month}&edit=${e._id}`} className="text-xs text-accent underline">Sửa</Link>
+                      {e.paidFrom === "ADVANCE" ? (
+                        <Link href="/admin/finance/cashbook" className="text-xs text-accent underline" title="Phiếu chi sửa / tất toán ở Sổ quỹ">Sổ quỹ</Link>
+                      ) : (
+                        <Link href={`/admin/finance/expenses?month=${month}&edit=${e._id}`} className="text-xs text-accent underline">Sửa</Link>
+                      )}
                       <ActionForm action={deleteExpense} submitLabel="Xoá" variant="ghost" successText="" className="flex" confirm={`Xoá khoản chi ${vnd(e.amount)} đ ngày ${viDate(e.date)}?`}>
                         <input type="hidden" name="id" value={String(e._id)} />
                       </ActionForm>

@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { AdminActivity, CashCount, CashTransfer, Expense, Payroll, PayrollItem, ShiftClosing, Store, User } from "@/lib/models";
 import { recordView } from "@/lib/activity-server";
-import { isCountedExpense } from "@/lib/finance";
+import { ADVANCE_CATEGORIES, CATEGORY_LABEL, isCountedExpense } from "@/lib/finance";
 import { adminActor } from "@/lib/admin-session";
 import { viDateTime } from "@/lib/time";
 import { dayRevenueFromClosings } from "@/lib/revenue";
@@ -25,8 +25,11 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Badge, Card, Field, Input, Select } from "@/components/ui";
 import { ActionForm } from "@/components/ActionForm";
 import {
+  deleteAdvance,
   deleteCashTransfer,
+  saveAdvance,
   saveCashTransfer,
+  settleAdvance,
   toggleTransferCounted,
 } from "@/app/admin/actions/finance";
 import { cn } from "@/lib/format";
@@ -75,14 +78,15 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
   const viewers = owner
     ? await AdminActivity.find({ action: "cash.view" }).sort({ createdAt: -1 }).limit(30).select("adminName summary createdAt").lean()
     : [];
-  const [stores, closings, bills, all, payrolls, payItems, counts] = await Promise.all([
+  const [stores, closings, bills, all, payrolls, payItems, counts, advanceDocs] = await Promise.all([
     Store.find().select("name grabFeePct shopeeFeePct").lean(),
     ShiftClosing.find({ "revenue.tm": { $ne: null }, "imported.noCashbook": { $ne: true } })
       .select("storeId workDate shiftName createdAt revenue")
       .lean(),
     // bill Admin Tổng trả / chuyển khoản (bill lấy tiền két đã nằm trong tiền mặt chốt ca → không trừ lại).
     // Theo ô "Tính vào chi phí" của bill (trống = theo mục: Lương mặc định không tính – đã có bảng lương, tránh trừ 2 lần)
-    Expense.find({ paidFrom: { $ne: "CASHBOX" } })
+    // phiếu chi (ADVANCE) không trừ theo ngày chi – chỉ trừ khi tất toán (xem advances bên dưới)
+    Expense.find({ paidFrom: { $nin: ["CASHBOX", "ADVANCE"] } })
       .select("amount date category paidFrom countInCost")
       .lean()
       .then((xs) => xs.filter(isCountedExpense)),
@@ -90,7 +94,14 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
     Payroll.find({ $or: [{ status: "PAID" }, { paidAt: { $ne: null } }] }).select("storeId month status paidAt").lean(),
     PayrollItem.find({ paidAt: { $ne: null } }).select("payrollId userId userName netPay paidAt").lean(),
     CashCount.find().select("storeId date").lean(),
+    Expense.find({ paidFrom: "ADVANCE" }).select("amount date category items settle createdBy").sort({ date: -1, createdAt: -1 }).lean(),
   ]);
+  // phiếu chi đã tất toán → trừ TM / TK vào ngày tất toán
+  const advances = advanceDocs
+    .filter((e) => (e.settle?.account === "TM" || e.settle?.account === "TK") && e.settle?.date)
+    .map((e) => ({ date: e.settle!.date!, amount: e.amount, account: e.settle!.account! }));
+  const unsettled = advanceDocs.filter((e) => !e.settle?.account);
+  const unsettledSum = unsettled.reduce((s, e) => s + e.amount, 0);
   // lương đã trả → phiếu "Thanh toán lương tháng xx" (tự sinh, trừ tài khoản)
   const payUsers = new Map(
     (await User.find({ _id: { $in: payItems.map((i) => i.userId) } }).select("name status").lean()).map((u) => [String(u._id), u]),
@@ -119,6 +130,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
     bills,
     moves: [...moves, ...slips],
     payroll: pays,
+    advances,
   });
   // Đếm tiền: tiền mặt các ngày đã đi lấy & đếm (số chốt ca gốc của ngày đó)
   const counted = new Set(counts.map((c) => `${c.storeId}|${c.date}`));
@@ -127,11 +139,17 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
   const sumTm = (xs: { tm: number }[]) => xs.reduce((s, r) => s + r.tm, 0);
   // danh sách phiếu nộp / rút: hiện tất cả (mới nhất trước), không lọc theo kỳ / tháng – số dư vẫn tính theo kỳ đang xem
   const monthSlips = slips;
-  // tiền đã lấy & đếm trong kỳ (các ngày đã tích ở Đếm tiền – số chốt ca gốc)
-  const takenDays = dayRows.within.filter(isTaken);
-  const takenTm = sumTm(takenDays);
-  // tiền mặt thực tế = tiền mặt (số dư sổ quỹ) − tiền đã đếm trong kỳ
-  const realTm = fund.tm.balance - takenTm;
+  // Tiền mặt luỹ kế đến hết kỳ đang xem (số dư sổ quỹ cũng luỹ kế):
+  //  - đã đếm: các ngày đã tích ở Đếm tiền (số chốt ca, đã sửa theo số đếm nếu có)
+  //  - các mục sổ quỹ ở ô Tiền mặt (rút, bổ sung vốn, nộp / rút TM ↔ TK, phiếu chi tất toán TM) = số dư − toàn bộ doanh thu TM
+  //  Tiền mặt thực tế = đã đếm ± các mục · Chưa lấy = sổ quỹ − thực tế = đúng tổng tiền các ngày chưa đếm ở các cơ sở
+  const allDays = [...dayRows.before, ...dayRows.within];
+  const countedTm = sumTm(allDays.filter(isTaken));
+  const notTakenDays = allDays.filter((r) => !isTaken(r));
+  const notTakenTm = sumTm(notTakenDays);
+  const tmMovesNet = fund.tm.balance - sumTm(allDays);
+  const realTm = countedTm + tmMovesNet;
+  const pendingTm = fund.tm.balance - realTm; // = notTakenTm
   const nameOf = new Map(
     stores.map((s) => [String(s._id), s.name.replace(/^TBS\s*/i, "")]),
   );
@@ -201,6 +219,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
               ["Grab / Shopee (đã trừ phí sàn)", fund.tk.app, 1],
               ["Bill chuyển khoản", fund.tk.bills, -1],
               ["Thanh toán lương", fund.tk.payroll, -1],
+              ["Phiếu chi (tất toán)", fund.tk.advance, -1],
               ...(owner
                 ? ([["Nộp TM → TK", fund.tk.transferIn, 1], ["Rút TK → TM", fund.tk.transferOut, -1], ["Rút lãi", fund.tk.take, -1], ["Bổ sung vốn", fund.tk.add, 1]] as [string, number, 1 | -1][])
                 : []),
@@ -213,24 +232,37 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
             rows={!showHist ? [] : [
               [`Tiền mặt tồn đến ${prevEnd}`, owner ? fund.opening.tm : fund.opening.tm - fund.tm.transferOut + fund.tm.transferIn, 1],
               ["Doanh thu tiền mặt", fund.tm.revenue, 1],
+              ["Phiếu chi (tất toán)", fund.tm.advance, -1],
               ...(owner
                 ? ([["Nộp TM → TK", fund.tm.transferOut, -1], ["Rút TK → TM", fund.tm.transferIn, 1], ["Đã rút", fund.tm.take, -1], ["Bổ sung vốn", fund.tm.add, 1]] as [string, number, 1 | -1][])
                 : []),
             ]}
             extra={
               seeCountDetail && <div className="mt-2 border-t border-dashed border-line-strong pt-2 text-xs">
-                <div className="flex items-center justify-between gap-2 text-ink/60">
-                  <span>Tiền mặt (số dư ở trên)</span>
-                  <span className="tabular-nums">{vnd(fund.tm.balance)}</span>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-ink/70" title="Tiền mặt các ngày đã qua cơ sở lấy về và đếm (tích ở Đếm tiền), từ trước đến hết kỳ đang xem">✓ Tiền đã đếm (đến {dm(range.end)})</span>
+                  <b className="tabular-nums text-good">{vnd(countedTm)}</b>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-ink/70" title={`Tiền đã qua các cửa hàng lấy về và đếm trong ${short} (tích ở Đếm tiền)`}>− Đã đếm trong {short} ({dm(range.start)} – {dm(range.end)} · {takenDays.length} ngày)</span>
-                  <b className="tabular-nums text-danger">−{vnd(takenTm)}</b>
+                  <span className="text-ink/70" title="Các mục ở ô Tiền mặt: đã rút, bổ sung vốn, nộp / rút TM ↔ TK, phiếu chi tất toán bằng tiền mặt (luỹ kế)">± Các mục sổ quỹ (rút, vốn, nộp / rút, phiếu chi)</span>
+                  <b className={cn("tabular-nums", tmMovesNet < 0 ? "text-danger" : "text-good")}>
+                    {tmMovesNet < 0 ? "−" : "+"}
+                    {vnd(Math.abs(tmMovesNet))}
+                  </b>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-line pt-1">
                   <span className="font-semibold">= Tiền mặt thực tế</span>
                   <b className="tabular-nums">{vnd(realTm)}</b>
                 </div>
+                <div className="mt-1 flex items-center justify-between gap-2 border-t border-dashed border-line-strong pt-1">
+                  <span className="text-ink/70" title="Sổ quỹ − tiền mặt thực tế = tổng tiền mặt các ngày chưa đếm còn ở các cơ sở">
+                    Chưa lấy = sổ quỹ − thực tế ({notTakenDays.length} ngày chưa đếm)
+                  </span>
+                  <b className="tabular-nums text-warn">{vnd(pendingTm)}</b>
+                </div>
+                {pendingTm !== notTakenTm && (
+                  <p className="text-danger">⚠ Lệch với tổng tiền chưa đếm ở các cơ sở ({vnd(notTakenTm)})</p>
+                )}
                 {owner && (
                 <Link href={`/admin/finance/cashbook/count?month=${countMonth}`} className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-card px-2.5 py-1 font-semibold text-accent ring-1 ring-line-strong hover:bg-primary-light">
                   🧮 Đếm tiền →
@@ -313,6 +345,80 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
           </ul>
         )}
       </Card>
+      )}
+
+      {/* Phiếu chi: admin chi trước bằng tiền túi, cuối kỳ tất toán (trừ TM / TK). Tính vào chi phí theo ngày chi. Chỉ Admin Tổng. */}
+      {owner && (
+        <Card title={`🧾 Phiếu chi · admin chi trước (${advanceDocs.length})`}>
+          <p className="mb-2 text-xs text-ink/60">
+            Admin bỏ tiền túi chi trước, cuối kỳ tất toán. Tính vào chi phí theo ngày chi; sổ quỹ chỉ trừ khi tất toán – chọn{" "}
+            <b>Tiền mặt</b> trừ ô Tiền mặt, <b>Tài khoản</b> trừ ô Tài khoản (vào ngày tất toán).
+            {unsettled.length > 0 && (
+              <>
+                {" "}
+                Chưa tất toán: <b className="text-warn">{vnd(unsettledSum)}</b> ({unsettled.length} phiếu).
+              </>
+            )}
+          </p>
+          <ActionForm action={saveAdvance} submitLabel="Ghi phiếu chi" successText="Đã ghi" className="mb-3 space-y-2">
+            <AdvanceFields date={defDate} max={today} />
+          </ActionForm>
+          {!advanceDocs.length ? (
+            <p className="text-sm text-ink/50">Chưa có phiếu chi nào.</p>
+          ) : (
+            <ul className="divide-y divide-line text-sm">
+              {advanceDocs.map((e) => {
+                const id = String(e._id);
+                const st = e.settle?.account ? e.settle : null;
+                return (
+                  <li key={id} className="flex flex-wrap items-center gap-2 py-1.5">
+                    <span className="w-20 tabular-nums">
+                      {e.date.slice(8)}/{e.date.slice(5, 7)}/{e.date.slice(2, 4)}
+                    </span>
+                    <Badge tone="pink">{CATEGORY_LABEL[e.category] ?? e.category}</Badge>
+                    <b className="tabular-nums">{vnd(e.amount)}</b>
+                    <span className="min-w-0 flex-1 truncate text-xs text-ink/60">
+                      {e.items}
+                      {e.createdBy ? ` · ${e.createdBy}` : ""}
+                    </span>
+                    {st ? (
+                      <>
+                        <Badge tone="green">
+                          ✓ Đã tất toán · {st.account === "TM" ? "Tiền mặt" : "Tài khoản"}
+                          {st.date ? ` · ${st.date.slice(8)}/${st.date.slice(5, 7)}` : ""}
+                        </Badge>
+                        <ActionForm action={settleAdvance} submitLabel="Huỷ tất toán" variant="ghost" successText="" confirm="Huỷ tất toán phiếu chi này?" buttonClassName="!px-2 !py-0.5 text-xs">
+                          <input type="hidden" name="id" value={id} />
+                          <input type="hidden" name="account" value="" />
+                        </ActionForm>
+                      </>
+                    ) : (
+                      <ActionForm action={settleAdvance} submitLabel="Tất toán" successText="Đã tất toán" className="flex flex-wrap items-center gap-1.5" buttonClassName="!px-2.5 !py-1 text-xs">
+                        <input type="hidden" name="id" value={id} />
+                        <Badge tone="orange">Chưa tất toán</Badge>
+                        <Select name="account" defaultValue="TM" className="!w-auto !py-1 text-xs">
+                          <option value="TM">Trừ tiền mặt</option>
+                          <option value="TK">Trừ tài khoản</option>
+                        </Select>
+                        <Input type="date" name="date" defaultValue={today} max={today} required className="!w-auto !py-1 text-xs" />
+                      </ActionForm>
+                    )}
+                    <details className="w-auto open:w-full">
+                      <summary className="cursor-pointer list-none text-xs font-semibold text-accent underline">Sửa</summary>
+                      <ActionForm action={saveAdvance} submitLabel="Lưu phiếu" successText="Đã sửa" className="mt-2 space-y-2 rounded-xl bg-cream p-2 ring-1 ring-line">
+                        <input type="hidden" name="id" value={id} />
+                        <AdvanceFields date={e.date} max={today} category={e.category} amount={String(e.amount)} note={e.items ?? ""} />
+                      </ActionForm>
+                    </details>
+                    <ActionForm action={deleteAdvance} submitLabel="Xoá" variant="ghost" successText="" confirm={`Xoá phiếu chi ${vnd(e.amount)} ngày ${e.date.slice(8)}/${e.date.slice(5, 7)}?`}>
+                      <input type="hidden" name="id" value={id} />
+                    </ActionForm>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
       )}
 
       {(owner || (showHist && histPays.length > 0)) && (
@@ -436,6 +542,34 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
   );
 }
 
+/** Các ô của phiếu chi (ghi mới / sửa) */
+function AdvanceFields({ date, max, category = "QUANG_CAO", amount, note }: { date: string; max: string; category?: string; amount?: string; note?: string }) {
+  return (
+    <div className="grid grid-cols-2 gap-2 lg:grid-cols-[12rem_10rem_9rem_1fr] lg:items-end">
+      <Field label="Mục chi">
+        <Select name="category" defaultValue={category}>
+          {ADVANCE_CATEGORIES.map((c) => (
+            <option key={c.key} value={c.key}>
+              {c.label}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field label="Ngày chi">
+        <Input type="date" name="date" defaultValue={date} max={max} required />
+      </Field>
+      <Field label="Số tiền">
+        <Input name="amount" inputMode="numeric" required defaultValue={amount} placeholder="5tr / 5000000" className="text-right" />
+      </Field>
+      <div className="col-span-2 lg:col-span-1">
+        <Field label="Ghi chú">
+          <Input name="note" defaultValue={note} placeholder="Tuỳ chọn" />
+        </Field>
+      </div>
+    </div>
+  );
+}
+
 /** Các ô của phiếu sổ quỹ (ghi mới / sửa) */
 function CashFields({ kind = "TAKE_TK", date, max, amount, note, counted }: { kind?: string; date: string; max: string; amount?: string; note?: string; counted?: boolean }) {
   return (
@@ -498,7 +632,7 @@ function FundBox({
       >
         {vnd(side.balance)}
         {sub != null && (
-          <span className="ml-2 align-baseline text-sm font-semibold text-ink/45" title="Tiền mặt thực tế = tiền mặt (số dư) − tiền đã đếm trong kỳ">
+          <span className="ml-2 align-baseline text-sm font-semibold text-ink/45" title="Tiền mặt thực tế = tiền đã đếm ± các mục sổ quỹ ở ô Tiền mặt">
             {vnd(sub)}
           </span>
         )}

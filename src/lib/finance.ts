@@ -17,6 +17,13 @@ const LEGACY_CATEGORIES: Record<string, string> = {
   PHAN_MEM: "Phần mềm, internet",
   MARKETING: "Marketing",
 };
+/** Mục của phiếu chi (sổ quỹ – admin chi trước, cuối kỳ tất toán). Báo cáo gộp vào "Khác". */
+export const ADVANCE_CATEGORIES = [
+  { key: "QUANG_CAO", label: "Quảng cáo" },
+  { key: "PHAT_SINH_CA", label: "Phát sinh ca" },
+  { key: "THUE", label: "Thuế" },
+  { key: "SUA_CHUA", label: "Sửa chữa" },
+] as const;
 /** Nhóm hiển thị trên báo cáo: NGUYEN_LIEU | DIEN_NUOC | LUONG | KHAC */
 export const categoryGroup = (c?: string | null) => (c === "NGUYEN_LIEU" || c === "DIEN_NUOC" || c === "LUONG" ? c : "KHAC");
 /** Danh mục chỉ lưu chứng từ, KHÔNG cộng vào chi phí (lương đã tính từ bảng lương / giờ công). */
@@ -26,7 +33,11 @@ export const defaultCountInCost = (category?: string | null) => !EXCLUDED_CATEGO
 export const isCountedExpense = (e: { category?: string | null; paidFrom?: string | null; countInCost?: boolean | null }) =>
   e.paidFrom !== "CASHBOX" && (typeof e.countInCost === "boolean" ? e.countInCost : defaultCountInCost(e.category));
 export type ExpenseCategory = (typeof EXPENSE_CATEGORIES)[number]["key"];
-export const CATEGORY_LABEL: Record<string, string> = { ...LEGACY_CATEGORIES, ...Object.fromEntries(EXPENSE_CATEGORIES.map((c) => [c.key, c.label])) };
+export const CATEGORY_LABEL: Record<string, string> = {
+  ...LEGACY_CATEGORIES,
+  ...Object.fromEntries(ADVANCE_CATEGORIES.map((c) => [c.key, c.label])),
+  ...Object.fromEntries(EXPENSE_CATEGORIES.map((c) => [c.key, c.label])),
+};
 export const isCategory = (v: unknown): v is ExpenseCategory => typeof v === "string" && v in CATEGORY_LABEL;
 
 export const ALLOCATIONS = [
@@ -365,7 +376,9 @@ export function formatExpenseCaption(e: ExpenseCaption) {
   ];
   if (e.vendor) lines.push(`🛒 Nơi bán: ${e.vendor}`);
   if (e.items) lines.push(`📝 Nội dung: ${e.items}`);
-  lines.push(`💳 Nguồn tiền: ${e.paidFrom === "CASHBOX" ? "Tiền két (đã trừ trong thu chi ca)" : "Admin Tổng trả / chuyển khoản"}`);
+  lines.push(
+    `💳 Nguồn tiền: ${e.paidFrom === "CASHBOX" ? "Tiền két (đã trừ trong thu chi ca)" : e.paidFrom === "ADVANCE" ? "Phiếu chi – admin chi trước, cuối kỳ tất toán" : "Admin Tổng trả / chuyển khoản"}`,
+  );
   if (e.transferNote) lines.push(`🏦 Nội dung CK: ${e.transferNote}`);
   if (e.note) lines.push(`🗒 Ghi chú: ${e.note}`);
   if (!isCountedExpense(e)) lines.push("ℹ️ Chỉ lưu chứng từ – không tính vào chi phí");

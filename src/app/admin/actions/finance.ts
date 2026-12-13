@@ -236,6 +236,93 @@ async function deleteCashTransfer__(_: FormState, fd: FormData): Promise<FormSta
   }
 }
 
+/**
+ * Phiếu chi (sổ quỹ): admin bỏ tiền túi chi trước (quảng cáo, phát sinh ca, thuế, sửa chữa), cuối kỳ tất toán.
+ * Lưu là 1 khoản chi phí (Expense, paidFrom ADVANCE) → tính vào chi phí lãi lỗ theo ngày chi;
+ * sổ quỹ chỉ trừ TM / TK khi đã tất toán (ngày tất toán). Chỉ Admin Tổng.
+ */
+async function saveAdvance__(_: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const admin = await assertOwner();
+    await connectDB();
+    const { ADVANCE_CATEGORIES } = await import("@/lib/finance");
+    const date = str(fd.get("date"));
+    const category = str(fd.get("category"));
+    const amt = evalMoneyExpr(str(fd.get("amount")));
+    if (!isYmd(date)) return { error: "Chọn ngày" };
+    if (!ADVANCE_CATEGORIES.some((c) => c.key === category)) return { error: "Chọn mục chi" };
+    if (!amt.ok || amt.value <= 0) return { error: "Số tiền không hợp lệ" };
+    const doc = {
+      date,
+      month: date.slice(0, 7),
+      amount: Math.round(amt.value),
+      category,
+      items: str(fd.get("note")).slice(0, 300) || undefined,
+      scope: "SHARED",
+      allocation: "REVENUE",
+      paidFrom: "ADVANCE",
+      countInCost: true,
+    };
+    const actor = adminActor(admin);
+    const id = str(fd.get("id"));
+    if (id) {
+      const old = isValidObjectId(id) ? await Expense.findById(id).lean() : null;
+      if (!old || old.paidFrom !== "ADVANCE") return { error: "Không tìm thấy phiếu chi" };
+      await Expense.updateOne({ _id: id }, { $set: { ...doc, updatedBy: actor.name } });
+      await audit(actor, "expense.update", { type: "Expense", id }, old, doc);
+    } else {
+      const c = await Expense.create({ ...doc, createdBy: actor.name, telegram: { status: "DISABLED" } });
+      await audit(actor, "expense.create", { type: "Expense", id: String(c._id) }, null, doc);
+    }
+    revalidatePath("/admin/finance", "layout");
+    return { ok: true };
+  } catch (e) {
+    return errMsg(e);
+  }
+}
+
+/** Tất toán phiếu chi: trả lại admin từ tiền mặt (TM) / tài khoản (TK) vào ngày chọn · account trống = huỷ tất toán. */
+async function settleAdvance__(_: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const admin = await assertOwner();
+    await connectDB();
+    const id = str(fd.get("id"));
+    const account = str(fd.get("account"));
+    const date = str(fd.get("date"));
+    const old = isValidObjectId(id) ? await Expense.findById(id).lean() : null;
+    if (!old || old.paidFrom !== "ADVANCE") return { error: "Không tìm thấy phiếu chi" };
+    const actor = adminActor(admin);
+    if (!account) {
+      await Expense.updateOne({ _id: id }, { $unset: { settle: 1 } });
+    } else {
+      if (account !== "TM" && account !== "TK") return { error: "Chọn tiền mặt hoặc tài khoản" };
+      if (!isYmd(date)) return { error: "Chọn ngày tất toán" };
+      await Expense.updateOne({ _id: id }, { $set: { settle: { account, date, by: actor.name } } });
+    }
+    await audit(actor, "expense.update", { type: "Expense", id }, { settle: old.settle ?? null }, { settle: account ? { account, date } : null });
+    revalidatePath("/admin/finance", "layout");
+    return { ok: true };
+  } catch (e) {
+    return errMsg(e);
+  }
+}
+
+async function deleteAdvance__(_: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const admin = await assertOwner();
+    await connectDB();
+    const id = str(fd.get("id"));
+    const old = isValidObjectId(id) ? await Expense.findById(id).lean() : null;
+    if (!old || old.paidFrom !== "ADVANCE") return { error: "Không tìm thấy phiếu chi" };
+    await Expense.deleteOne({ _id: id });
+    await audit(adminActor(admin), "expense.delete", { type: "Expense", id }, old, null);
+    revalidatePath("/admin/finance", "layout");
+    return { ok: true };
+  } catch (e) {
+    return errMsg(e);
+  }
+}
+
 /** Sổ quỹ → Đếm tiền: tích / bỏ tích "đã lấy & đếm tiền mặt" ngày đó của cơ sở (Admin Tổng). */
 async function setCashCount__(storeId: string, date: string, counted: boolean): Promise<FormState> {
   try {
@@ -323,6 +410,9 @@ export async function testFinanceTelegram(...a: Parameters<typeof testFinanceTel
 export async function sendReportNow(...a: Parameters<typeof sendReportNow__>) { return track("Admin › Tài chính", "sendReportNow", () => sendReportNow__(...a)); }
 export async function saveCashTransfer(...a: Parameters<typeof saveCashTransfer__>) { return track("Admin › Tài chính", "saveCashTransfer", () => saveCashTransfer__(...a)); }
 export async function deleteCashTransfer(...a: Parameters<typeof deleteCashTransfer__>) { return track("Admin › Tài chính", "deleteCashTransfer", () => deleteCashTransfer__(...a)); }
+export async function saveAdvance(...a: Parameters<typeof saveAdvance__>) { return track("Admin › Tài chính", "saveAdvance", () => saveAdvance__(...a)); }
+export async function settleAdvance(...a: Parameters<typeof settleAdvance__>) { return track("Admin › Tài chính", "settleAdvance", () => settleAdvance__(...a)); }
+export async function deleteAdvance(...a: Parameters<typeof deleteAdvance__>) { return track("Admin › Tài chính", "deleteAdvance", () => deleteAdvance__(...a)); }
 export async function setCashCount(...a: Parameters<typeof setCashCount__>) { return track("Admin › Tài chính", "setCashCount", () => setCashCount__(...a)); }
 export async function toggleTransferCounted(...a: Parameters<typeof toggleTransferCounted__>) { return track("Admin › Tài chính", "toggleTransferCounted", () => toggleTransferCounted__(...a)); }
 export async function recountDayCash(...a: Parameters<typeof recountDayCash__>) { return track("Admin › Tài chính", "recountDayCash", () => recountDayCash__(...a)); }

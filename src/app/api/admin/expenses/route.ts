@@ -73,6 +73,7 @@ export async function POST(req: Request) {
     if (b.id) {
       const prev = await Expense.findById(b.id).lean();
       if (!prev) throw new HttpError(404, "Không tìm thấy chi phí");
+      if (prev.paidFrom === "ADVANCE") throw new HttpError(400, "Phiếu chi sửa ở Sổ quỹ");
       saved = await Expense.findByIdAndUpdate(
         b.id,
         { $set: { ...doc, updatedBy: actor.name }, ...(doc.storeId ? {} : { $unset: { storeId: 1 } }) },
