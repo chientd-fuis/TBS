@@ -50,18 +50,8 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
       : (await BonusPenalty.find({ userId: user._id, month }).sort({ date: 1 }).lean()).map((b) => ({ ...b, key: String(b._id) }));
   const explain = await aiRemaining("payExplain", `user:${user._id}`);
   const feedbacks = item ? await PayrollFeedback.find({ payrollItemId: item._id }).sort({ createdAt: -1 }).lean() : [];
-  // chế độ Gọn: thẻ thực nhận (số đếm lên) + cột thực nhận 6 tháng đã công bố
+  // chế độ Gọn: thẻ thực nhận (số đếm lên)
   const compact = !!user.uiCompact;
-  let hist: { month: string; net: number }[] = [];
-  if (compact && visible) {
-    const rows = await PayrollItem.find({ userId: user._id, month: { $lte: month } }).sort({ month: -1 }).limit(6).select("month netPay payrollId publishedAt").lean();
-    const st = new Map((await Payroll.find({ _id: { $in: rows.map((r) => r.payrollId) } }).select("status").lean()).map((p) => [String(p._id), p.status]));
-    hist = rows
-      .filter((r) => !!r.publishedAt || (st.get(String(r.payrollId)) ?? "DRAFT") !== "DRAFT")
-      .map((r) => ({ month: r.month, net: Math.max(0, r.netPay ?? 0) }))
-      .reverse();
-  }
-  const histMax = Math.max(1, ...hist.map((h) => h.net));
 
   return (
     <>
@@ -112,25 +102,6 @@ export default async function PayrollPage({ searchParams }: { searchParams: Prom
                   <div className="text-sm font-extrabold text-[#ff8a80]">−{vnd(item.totalPenalty)}</div>
                 </div>
               </div>
-              {hist.length > 1 && (
-                <div className="mt-3">
-                  <div className="flex h-16 items-end gap-2" role="img" aria-label={`Thực nhận ${hist.length} tháng gần nhất: ${hist.map((h) => `${viMonth(h.month)} ${vnd(h.net)}`).join(", ")}`}>
-                    {hist.map((h, i) => (
-                      <span key={h.month} className="flex h-full flex-1 flex-col justify-end">
-                        <span
-                          className={`origin-bottom rounded-t-md animate-[tbs-grow_.9s_cubic-bezier(.3,1.4,.4,1)_both] ${h.month === month ? "bg-primary" : "bg-white/20"}`}
-                          style={{ height: `${Math.max(6, Math.round((h.net / histMax) * 100))}%`, animationDelay: `${i * 0.07}s` }}
-                        />
-                      </span>
-                    ))}
-                  </div>
-                  <div className="mt-1 flex gap-2 text-center text-[10px] text-white/55" aria-hidden>
-                    {hist.map((h) => (
-                      <span key={h.month} className="flex-1">T{Number(h.month.slice(5))}</span>
-                    ))}
-                  </div>
-                </div>
-              )}
             </section>
           )}
           <Card title={`Tháng ${viMonth(month)}`} actions={<Badge tone={payroll.status === "PAID" ? "green" : "yellow"}>{payroll.status === "PAID" ? "Đã thanh toán" : "Đã công bố"}</Badge>}>

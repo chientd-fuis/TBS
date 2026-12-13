@@ -319,7 +319,7 @@ export default function GoodsForm({
                 type="button"
                 disabled={!!busy}
                 onClick={() => fileRef.current?.click()}
-                className="flex h-20 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-line-strong bg-cream text-[13px] font-bold disabled:opacity-60"
+                className="shine-c flex h-20 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-line-strong bg-cream text-[13px] font-bold disabled:opacity-60"
               >
                 {busy === "ai" ? <Loader2 size={22} className="animate-spin" /> : <Camera size={22} />}
                 {busy === "ai" ? "AI đang đọc…" : "Chụp phiếu kiểm kê"}
@@ -328,7 +328,7 @@ export default function GoodsForm({
             <button
               type="button"
               onClick={() => textRef.current?.focus()}
-              className="flex h-20 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-line-strong bg-cream text-[13px] font-bold"
+              className="shine-c flex h-20 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-line-strong bg-cream text-[13px] font-bold"
             >
               <PencilLine size={22} />
               Gõ số còn
@@ -351,7 +351,7 @@ export default function GoodsForm({
                 enterKeyHint="done"
                 className="h-11 min-w-0 flex-1 rounded-xl border border-line-strong bg-card px-3 text-base text-ink"
               />
-              <Button type="button" variant="secondary" disabled={!preview.lines.length || !!busy} onClick={addText} className="h-11 shrink-0 px-3">
+              <Button type="button" variant="secondary" disabled={!preview.lines.length || !!busy} onClick={addText} className="shine-c h-11 shrink-0 px-3">
                 <Plus size={16} /> Thêm
               </Button>
             </span>
@@ -419,12 +419,12 @@ export default function GoodsForm({
           </div>
         )}
         <div className="mt-2 flex flex-wrap gap-2">
-          <Button type="button" variant="secondary" disabled={!preview.lines.length || !!busy} onClick={addText} className="flex-1 basis-40 whitespace-nowrap">
+          <Button type="button" variant="secondary" disabled={!preview.lines.length || !!busy} onClick={addText} className="shine-c flex-1 basis-40 whitespace-nowrap">
             <Plus size={16} /> Thêm vào danh sách
           </Button>
           {ocrOn && (
             <>
-              <Button type="button" variant="outline" disabled={!!busy} onClick={() => fileRef.current?.click()} className="flex-1 basis-40 whitespace-nowrap">
+              <Button type="button" variant="outline" disabled={!!busy} onClick={() => fileRef.current?.click()} className="shine-c flex-1 basis-40 whitespace-nowrap">
                 {busy === "ai" ? <Loader2 size={16} className="animate-spin" /> : <Camera size={16} />} {busy === "ai" ? "AI đang đọc…" : "Chụp ảnh / phiếu"}
               </Button>
               <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => onPhotos(e.target.files)} />
@@ -443,7 +443,7 @@ export default function GoodsForm({
             <>
               <p className="font-semibold">Có phải ghi nhầm cột NHẬP sang cột XUẤT không?</p>
               <div className="flex flex-wrap gap-2">
-                <Button type="button" onClick={outToReceive} className="flex-1 basis-40">
+                <Button type="button" onClick={outToReceive} className="shine-c flex-1 basis-40">
                   Đúng, ghi nhầm → đưa vào Nhập
                 </Button>
                 <Button type="button" variant="outline" onClick={() => setOutMode("notMistake")} className="flex-1 basis-40">
@@ -613,7 +613,7 @@ export default function GoodsForm({
       )}
       {stockUser && monthNote && <p className="text-xs text-ink/60">{monthNote}</p>}
       {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
-      <Button type="button" onClick={onSave} disabled={!!busy || (!total && !preview.lines.length && !outLines.length)} className="w-full py-3 text-base">
+      <Button type="button" onClick={onSave} disabled={!!busy || (!total && !preview.lines.length && !outLines.length)} className="shine-c w-full py-3 text-base">
         {busy === "save" ? <Loader2 size={18} className="animate-spin" /> : stock ? "📋" : ret ? "↩" : "📦"} {initial ? "Lưu sửa" : stock ? "Lưu tồn kho" : ret ? "Lưu trả hàng" : "Lưu nhận hàng"}
         {stockUser && total > 0 && ` · ${total} món`}
       </Button>

@@ -422,13 +422,16 @@ body {
 
 /* Nút "sáng loáng": vệt sáng chạy ngang định kỳ – nút hành động chính (đăng ký ca, chụp ảnh, chốt ca, gửi phản hồi).
    Giữ màu nền của variant; tắt khi nút bị khoá / máy bật Giảm chuyển động. */
-.btn-shine {
+/* .shine-c = chỉ sáng loáng khi bật Chế độ hoạt ảnh (.ui-compact) */
+.btn-shine,
+.ui-compact .shine-c {
   position: relative;
   overflow: hidden;
   font-weight: 800;
   box-shadow: 0 6px 16px rgb(84 36 36 / 0.16), inset 0 -3px 0 rgb(0 0 0 / 0.1);
 }
-.btn-shine::after {
+.btn-shine::after,
+.ui-compact .shine-c::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -438,11 +441,13 @@ body {
   animation: tbs-shine 2.6s ease-in-out 0.8s infinite;
 }
 .btn-shine:disabled,
-.btn-shine[aria-disabled="true"] {
+.btn-shine[aria-disabled="true"],
+.ui-compact .shine-c:disabled {
   box-shadow: none;
 }
 .btn-shine:disabled::after,
-.btn-shine[aria-disabled="true"]::after {
+.btn-shine[aria-disabled="true"]::after,
+.ui-compact .shine-c:disabled::after {
   animation: none;
   opacity: 0;
 }
@@ -451,7 +456,7 @@ body {
   55%, 100% { transform: translateX(120%); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .btn-shine::after { animation: none; opacity: 0; }
+  .btn-shine::after, .shine-c::after { animation: none; opacity: 0; }
 }
 
 /* ===================================================================
@@ -521,8 +526,7 @@ a, button, summary, label, [role="button"], [role="tab"] { touch-action: manipul
 
 /* mức hiệu ứng */
 .motion-light .fx-loop,
-.motion-light .btn-shine::after { animation: none !important; }
-.motion-light .btn-shine::after { opacity: 0; }
+.motion-light .btn-shine::after, .motion-light .shine-c::after { animation: none !important; opacity: 0; }
 .motion-off *,
 .motion-off *::before,
 .motion-off *::after,

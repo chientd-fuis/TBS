@@ -657,7 +657,7 @@ export default function RequestSheet({
                   type="button"
                   onClick={send}
                   disabled={sending}
-                  className="flex h-[50px] items-center justify-center gap-2 rounded-2xl bg-primary text-base font-bold text-on-primary disabled:opacity-70"
+                  className="btn-shine flex h-[50px] items-center justify-center gap-2 rounded-2xl bg-primary text-base font-bold text-on-primary disabled:opacity-70"
                 >
                   {sending && <Loader2 size={18} className="animate-spin" aria-hidden />}
                   {sending ? "Đang gửi…" : error ? "Gửi lại" : tab === "EDIT" ? "Gửi yêu cầu sửa giờ" : "Gửi yêu cầu chấm bù"}

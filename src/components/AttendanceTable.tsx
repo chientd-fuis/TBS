@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { formatDuration } from "@/lib/calc";
 import { hoursVi, minutesVi } from "@/lib/format";
-import { localTime, viDate } from "@/lib/time";
+import { localTime, viDate, weekdayVi } from "@/lib/time";
 import { Badge, Empty } from "@/components/ui";
 import AttEditButton from "@/components/user/AttEditButton";
 import ClampNote from "@/components/ClampNote";
@@ -117,7 +117,7 @@ export function AttendanceTable({
                     <input type="checkbox" name="ids" value={id} form={select.formId} disabled={select.disabled} aria-label="Chọn lượt này" className="h-4 w-4 accent-[#c0392b]" />
                   </td>
                 )}
-                <td className="whitespace-nowrap">{viDate(r.workDate)}</td>
+                <td className="whitespace-nowrap">{staffView ? `${viDate(r.workDate).slice(0, 5)} (${weekdayVi(r.workDate).replace("Chủ Nhật", "CN").replace("Thứ ", "T")})` : viDate(r.workDate)}</td>
                 <td>{localTime(r.checkInAt, tz)}</td>
                 <td>{r.checkOutAt ? localTime(r.checkOutAt, tz) : ""}</td>
                 {!staffView && <td className="text-right">{hoursVi(r.totalHours)}</td>}
