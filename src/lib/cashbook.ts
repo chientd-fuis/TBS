@@ -126,32 +126,51 @@ export function appPayout(grab: number, shopee: number, fee?: { grab?: number | 
   return Math.round((grab || 0) * (1 - pct(fee?.grab) / 100) + (shopee || 0) * (1 - pct(fee?.shopee) / 100));
 }
 
-/** Tách theo tháng: before = trước ngày 1 của tháng (để tính số tồn), within = trong tháng đó. */
-export function splitByMonth<T extends { date: string }>(xs: T[], month: string) {
-  const start = `${month}-01`;
-  const end = `${month}-31`;
+/** Khoảng ngày sổ quỹ (YYYY-MM-DD, tính cả 2 đầu) */
+export type CashRange = { start: string; end: string };
+/** Ngày bắt đầu kỳ sổ quỹ: kỳ chạy từ ngày 11 tháng này đến hết ngày 10 tháng sau */
+export const PERIOD_START_DAY = 11;
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const shiftMonth = (ym: string, n: number) => {
+  const [y, m] = ym.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return d.toISOString().slice(0, 7);
+};
+/** Kỳ chứa ngày ymd → khoá kỳ = tháng bắt đầu (VD 2026-12-05 → "2026-11" = 11/11 – 10/12) */
+export const periodOf = (ymd: string) => (Number(ymd.slice(8, 10)) >= PERIOD_START_DAY ? ymd.slice(0, 7) : shiftMonth(ymd.slice(0, 7), -1));
+/** Kỳ "2026-11" → 2026-11-11 … 2026-12-10 */
+export const periodRange = (key: string): CashRange => ({ start: `${key}-${pad2(PERIOD_START_DAY)}`, end: `${shiftMonth(key, 1)}-${pad2(PERIOD_START_DAY - 1)}` });
+/** Tháng "2026-11" → 2026-11-01 … 2026-11-31 (so sánh chuỗi nên 31 dùng cho mọi tháng) */
+export const monthRange = (m: string): CashRange => ({ start: `${m}-01`, end: `${m}-31` });
+
+/** Tách theo khoảng ngày: before = trước ngày bắt đầu (để tính số tồn), within = trong khoảng. Sau ngày kết thúc: bỏ. */
+export function splitByRange<T extends { date: string }>(xs: T[], { start, end }: CashRange) {
   return { before: xs.filter((x) => x.date < start), within: xs.filter((x) => x.date >= start && x.date <= end) };
 }
 
 /**
- * Sổ quỹ theo tháng: số dư cuối tháng trước (tính lại từ toàn bộ phiếu → sửa phiếu tháng trước tự đổi số tồn tháng sau)
- * + các khoản phát sinh trong tháng. Phiếu sau tháng đang xem không tính (xem tháng cũ = số dư cuối tháng đó).
+ * Sổ quỹ theo kỳ (11 → 10) hoặc theo tháng: số dư cuối kỳ trước (tính lại từ toàn bộ phiếu → sửa phiếu kỳ trước tự đổi số tồn kỳ sau)
+ * + các khoản phát sinh trong kỳ. Phiếu sau kỳ đang xem không tính (xem kỳ cũ = số dư cuối kỳ đó).
  */
-export function monthCashbook({ month, revenue, bills, moves, payroll = [] }: {
-  month: string;
+export function rangeCashbook({ range, revenue, bills, moves, payroll = [] }: {
+  range: CashRange;
   revenue: { date: string; tk: number; tm: number; app?: number }[];
   bills: { date: string; amount: number }[];
   moves: (CashMove & { date: string })[];
   payroll?: { date: string; amount: number }[];
 }) {
-  const [r, b, m, p] = [revenue, bills, moves, payroll].map((xs) => splitByMonth(xs as { date: string }[], month)) as [
+  const [r, b, m, p] = [revenue, bills, moves, payroll].map((xs) => splitByRange(xs as { date: string }[], range)) as [
     { before: typeof revenue; within: typeof revenue },
     { before: typeof bills; within: typeof bills },
     { before: typeof moves; within: typeof moves },
     { before: typeof payroll; within: typeof payroll },
   ];
-  const open = cashBalance({ revenue: r.before, bills: b.before, moves: m.before, payroll: p.before });
-  const cur = cashBalance({ revenue: r.within, bills: b.within, moves: m.within, payroll: p.within });
+  // Phiếu nộp TM → TK / rút TK → TM: trừ / cộng THẲNG vào 2 ô (dòng riêng), không gộp vào số tồn đầu kỳ –
+  // mọi phiếu tới hết kỳ đang xem đều hiện ở dòng "Nộp TM → TK" / "Rút TK → TM". Chỉ tính khi mở trang, không lưu số sau cộng.
+  const isSlip = (x: { kind: string }) => x.kind === "DEPOSIT" || x.kind === "WITHDRAW";
+  const slips = [...m.before, ...m.within].filter(isSlip);
+  const open = cashBalance({ revenue: r.before, bills: b.before, moves: m.before.filter((x) => !isSlip(x)), payroll: p.before });
+  const cur = cashBalance({ revenue: r.within, bills: b.within, moves: [...m.within.filter((x) => !isSlip(x)), ...slips], payroll: p.within });
   return {
     opening: { tk: open.tk.balance, tm: open.tm.balance },
     tk: { ...cur.tk, balance: open.tk.balance + cur.tk.balance },

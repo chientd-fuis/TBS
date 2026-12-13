@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appPayout, monthCashbook } from "../src/lib/cashbook";
+import { appPayout, monthRange, periodOf, periodRange, rangeCashbook } from "../src/lib/cashbook";
+
+const monthCashbook = ({ month, ...rest }: { month: string } & Omit<Parameters<typeof rangeCashbook>[0], "range">) => rangeCashbook({ range: monthRange(month), ...rest });
 
 const data = {
   revenue: [
@@ -43,4 +45,35 @@ test("Grab / Shopee: trừ phí sàn rồi cộng vào tài khoản (chưa cài 
   assert.equal(r.tk.app, 700);
   assert.equal(r.tk.balance, 1700);
   assert.equal(r.tm.balance, 0);
+});
+
+test("phiếu nộp / rút: trừ TM cộng TK thẳng, không gộp vào tồn đầu kỳ", () => {
+  const moves = [
+    { date: "2026-10-15", kind: "DEPOSIT", amount: 300 },
+    { date: "2026-11-04", kind: "WITHDRAW", amount: 50 },
+    { date: "2026-12-20", kind: "DEPOSIT", amount: 999 }, // sau tháng đang xem → không tính
+  ];
+  const nov = monthCashbook({ month: "2026-11", revenue: data.revenue, bills: [], moves });
+  assert.deepEqual(nov.opening, { tk: 1000, tm: 500 });
+  assert.equal(nov.tk.transferIn, 300);
+  assert.equal(nov.tk.transferOut, 50);
+  assert.equal(nov.tm.transferOut, 300);
+  assert.equal(nov.tm.transferIn, 50);
+  assert.equal(nov.tk.balance, 1000 + 300 + 300 - 50);
+  assert.equal(nov.tm.balance, 500 + 200 - 300 + 50);
+});
+
+test("kỳ sổ quỹ: ngày 11 tháng này → hết ngày 10 tháng sau", () => {
+  assert.equal(periodOf("2026-12-10"), "2026-11");
+  assert.equal(periodOf("2026-12-11"), "2026-12");
+  assert.equal(periodOf("2026-01-05"), "2025-12");
+  assert.deepEqual(periodRange("2026-12"), { start: "2026-12-11", end: "2027-01-10" });
+});
+
+test("sổ quỹ theo kỳ: tồn đến ngày 10, phát sinh 11 → 10", () => {
+  // kỳ 11/10 – 10/11: bill 10/10 thuộc kỳ trước; doanh thu 02/11, bill 03/11, lương 01/11, rút TM 05/11, vốn 06/11 thuộc kỳ này
+  const p = rangeCashbook({ range: periodRange("2026-10"), ...data });
+  assert.deepEqual(p.opening, { tk: 900, tm: 500 });
+  assert.equal(p.tk.balance, 900 - 200 + 300 - 50 - 70 + 40);
+  assert.equal(p.tm.balance, 500 + 200 - 100);
 });

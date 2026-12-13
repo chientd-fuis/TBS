@@ -13,13 +13,16 @@ import {
   actualCash,
   cashKindOf,
   appPayout,
-  monthCashbook,
+  monthRange,
   payrollEntries,
-  splitByMonth,
+  periodOf,
+  periodRange,
+  rangeCashbook,
+  splitByRange,
   type CashSide,
 } from "@/lib/cashbook";
 import { addDays, localDate, localMonth, nextMonth, prevMonth, viMonth } from "@/lib/time";
-import { MonthPicker } from "@/components/MonthPicker";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Badge, Card, Field, Input, Select } from "@/components/ui";
 import { ActionForm } from "@/components/ActionForm";
 import {
@@ -34,29 +37,41 @@ export const dynamic = "force-dynamic";
 const vnd = (n: number) => Math.round(n).toLocaleString("vi-VN");
 
 /**
- * Sổ quỹ cả chuỗi theo tháng: số dư cuối tháng trước chuyển sang (tồn đọng) + phát sinh trong tháng.
- * Số tồn luôn tính lại từ toàn bộ phiếu → sửa / xoá phiếu tháng trước thì tháng sau tự đổi theo.
- * Admin Tổng ghi / sửa / xoá phiếu mọi tháng; admin được cấp quyền "Xem sổ quỹ" chỉ xem.
+ * Sổ quỹ cả chuỗi theo KỲ (mặc định: ngày 11 tháng này → hết ngày 10 tháng sau) hoặc theo tháng (?view=month):
+ * số dư cuối kỳ trước chuyển sang (tồn đọng) + phát sinh trong kỳ.
+ * Số tồn luôn tính lại từ toàn bộ phiếu → sửa / xoá phiếu kỳ trước thì kỳ sau tự đổi theo.
+ * Admin Tổng ghi / sửa / xoá phiếu mọi kỳ; admin được cấp quyền "Xem sổ quỹ" chỉ xem kỳ / tháng hiện tại.
  */
-export default async function CashbookPage({ searchParams }: { searchParams: Promise<{ month?: string; today?: string }> }) {
+export default async function CashbookPage({ searchParams }: { searchParams: Promise<{ month?: string; p?: string; view?: string; today?: string }> }) {
   const admin = await requirePerm("finance.cashbook");
   const owner = admin.kind === "OWNER";
-  const thisMonth = localMonth(new Date());
-  // xem tháng trước: Admin Tổng + admin được xem toàn bộ lịch sử; còn lại chỉ tháng này
-  const pickMonth = owner; // chỉ Admin Tổng chọn / xem tháng cũ
   const sp = await searchParams;
-  const month = pickMonth && /^\d{4}-\d{2}$/.test(sp.month ?? "") && sp.month! < thisMonth ? sp.month! : thisMonth;
-  const isNow = month === thisMonth;
-  // "10" (cùng năm) / "12/2025" (sang năm mới)
-  const mLabel = (m: string) => (m.slice(0, 4) === month.slice(0, 4) ? String(Number(m.slice(5))) : viMonth(m));
-  const prevLabel = mLabel(prevMonth(month));
+  const byMonth = sp.view === "month";
+  const todayYmd = localDate(new Date());
+  // khoá đang xem: kỳ → tháng bắt đầu kỳ ("2026-11" = 11/11 – 10/12) · tháng → "2026-11"
+  const curKey = byMonth ? localMonth(new Date()) : periodOf(todayYmd);
+  const pickMonth = owner; // chỉ Admin Tổng chọn / xem kỳ / tháng cũ
+  const want = byMonth ? sp.month : sp.p;
+  const key = pickMonth && /^\d{4}-\d{2}$/.test(want ?? "") && want! < curKey ? want! : curKey;
+  const range = byMonth ? monthRange(key) : periodRange(key);
+  const isNow = key === curKey;
+  const dm = (ymd: string) => `${ymd.slice(8)}/${ymd.slice(5, 7)}`;
+  // nhãn kỳ: "11/11 – 10/12/2026" · tháng: "tháng 11/2026"
+  const rangeLabel = byMonth ? `tháng ${viMonth(key)}` : `kỳ ${dm(range.start)} – ${dm(range.end)}/${range.end.slice(0, 4)}`;
+  const short = byMonth ? "tháng" : "kỳ";
+  // số tồn = số dư hết ngày trước ngày bắt đầu
+  const prevEnd = dm(addDays(range.start, -1));
+  const qs = (k: string, extra: Record<string, string> = {}) => {
+    const u = new URLSearchParams(byMonth ? { view: "month", month: k, ...extra } : { p: k, ...extra });
+    return `/admin/finance/cashbook?${u.toString()}`;
+  };
   // số tiền thực tế đã lấy (Đếm tiền): Admin Tổng + admin được cấp quyền
   // chi tiết (đã lấy / chưa lấy) kèm luôn số thực tế; trang Đếm tiền chỉ Admin Tổng
   const seeCountDetail = can(admin, "finance.cashcount.detail");
   const seeCount = seeCountDetail || can(admin, "finance.cashcount");
   await connectDB();
   // admin vào xem → lịch sử hoạt động (Admin Tổng biết ai đã xem; gộp các lần tải lại trong 30 phút)
-  if (!owner) await recordView(adminActor(admin), "cash.view", { month });
+  if (!owner) await recordView(adminActor(admin), "cash.view", byMonth ? { month: key } : { from: range.start, to: range.end });
   // Admin Tổng: ai đã xem sổ quỹ 7 ngày gần đây
   const viewers = owner
     ? await AdminActivity.find({ action: "cash.view" }).sort({ createdAt: -1 }).limit(30).select("adminName summary createdAt").lean()
@@ -97,11 +112,10 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
   const slips = all.filter((t) => t.kind === "DEPOSIT" || t.kind === "WITHDRAW");
   const feeOf = new Map(stores.map((s) => [String(s._id), s]));
   // "Không tính doanh thu hôm nay" (mặc định bật, ?today=1 = tính): ca Sáng / Chiều đã chốt có tiền nhưng ngày chưa xong
-  const todayYmd = localDate(new Date());
   const withToday = !isNow || sp.today === "1";
   const revClosings = withToday ? closings : closings.filter((c) => c.workDate !== todayYmd);
-  const fund = monthCashbook({
-    month,
+  const fund = rangeCashbook({
+    range,
     // Grab / Shopee: hãng trừ phí sàn rồi chuyển về tài khoản
     revenue: dayRevenueFromClosings(revClosings).map((r) => ({ ...r, app: appPayout(r.grab, r.shopee, { grab: feeOf.get(r.storeId)?.grabFeePct, shopee: feeOf.get(r.storeId)?.shopeeFeePct }) })),
     bills,
@@ -110,15 +124,18 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
   });
   // Đếm tiền: tiền mặt các ngày đã đi lấy & đếm (số chốt ca gốc của ngày đó)
   const counted = new Set(counts.map((c) => `${c.storeId}|${c.date}`));
-  // tiền thực tế đang cầm cũng chuyển tháng: thực tế cuối tháng trước + đã lấy trong tháng − rút TM + vốn TM đã lấy ∓ nộp / rút
-  const dayRows = splitByMonth(dayRevenueFromClosings(revClosings), month);
+  // tiền thực tế đang cầm cũng chuyển kỳ: thực tế cuối kỳ trước + đã lấy trong kỳ − rút TM + vốn TM đã lấy ∓ nộp / rút
+  const dayRows = splitByRange(dayRevenueFromClosings(revClosings), range);
   const isTaken = (r: { storeId: string; date: string }) => counted.has(`${r.storeId}|${r.date}`);
   const sumTm = (xs: { tm: number }[]) => xs.reduce((s, r) => s + r.tm, 0);
-  const mv = splitByMonth([...moves, ...slips], month);
-  const monthSlips = splitByMonth(slips, month).within;
+  // phiếu nộp / rút: trừ / cộng thẳng (không gộp vào số thực tế tồn đầu kỳ) – như ô Tiền mặt ở trên
+  const mvAll = splitByRange(moves, range);
+  const mv = { before: mvAll.before, within: [...mvAll.within, ...splitByRange(slips, { start: "", end: range.end }).within] };
+  // danh sách phiếu nộp / rút: hiện tất cả (mới nhất trước), không lọc theo kỳ / tháng – số dư vẫn tính theo kỳ đang xem
+  const monthSlips = slips;
   const openReal = actualCash(sumTm(dayRows.before.filter(isTaken)), mv.before);
   const takenTm = sumTm(dayRows.within.filter(isTaken));
-  // chưa lấy: mọi ngày đến hết tháng đang xem (kể cả tháng trước còn sót) – tiền còn nằm ở các cơ sở
+  // chưa lấy: mọi ngày đến hết kỳ đang xem (kể cả kỳ trước còn sót) – tiền còn nằm ở các cơ sở
   const notTaken = [...dayRows.before, ...dayRows.within].filter((r) => !isTaken(r));
   const notTakenTm = sumTm(notTaken);
   // tiền mặt thực tế = đã lấy & đếm (± phiếu) + tiền chưa lấy còn ở các cơ sở
@@ -132,28 +149,58 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
   const hist7 = !histAll && can(admin, "finance.cashbook.history7");
   const showHist = histAll || hist7;
   const since = hist7 ? addDays(today, -6) : "";
-  const histPays = splitByMonth(pays, month).within.filter((p) => p.date >= since);
+  const histPays = splitByRange(pays, range).within.filter((p) => p.date >= since);
   // rút lãi / bổ sung vốn: chỉ Admin Tổng thấy
-  const histMoves = owner ? splitByMonth(moves, month).within : [];
-  // ngày mặc định khi ghi phiếu: hôm nay; xem tháng cũ → ngày cuối tháng đó
-  const defDate = isNow ? today : addDays(`${nextMonth(month)}-01`, -1);
+  const histMoves = owner ? splitByRange(moves, range).within : [];
+  // ngày mặc định khi ghi phiếu: hôm nay; xem kỳ / tháng cũ → ngày cuối kỳ đó
+  const defDate = isNow ? today : byMonth ? addDays(`${nextMonth(key)}-01`, -1) : range.end;
+  // link Đếm tiền (theo tháng): kỳ → tháng của ngày cuối đang tính (hôm nay / cuối kỳ cũ)
+  const countMonth = byMonth ? key : (isNow ? today : range.end).slice(0, 7);
+  const prevKey = prevMonth(key);
+  const nextKey = nextMonth(key);
+  const tabCls = (on: boolean) => cn("rounded-lg px-2.5 py-1 text-sm font-semibold", on ? "bg-secondary text-white" : "text-ink/70 hover:bg-primary-light");
 
   return (
     <div className="space-y-4">
-      {pickMonth && (
-        <div className="flex flex-wrap items-center gap-2">
-          <MonthPicker month={month} base="/admin/finance/cashbook" />
-          {!isNow && (
-            <Link href="/admin/finance/cashbook" className="text-xs font-semibold text-accent underline">
-              Về tháng này
-            </Link>
-          )}
+      <div className="flex flex-wrap items-center gap-2">
+        {/* mặc định theo kỳ 11 → 10; tuỳ chọn xem theo tháng dương lịch */}
+        <div className="inline-flex items-center gap-1 rounded-xl bg-card p-1 ring-1 ring-line">
+          <Link href="/admin/finance/cashbook" className={tabCls(!byMonth)} title="Từ ngày 11 tháng này đến hết ngày 10 tháng sau">
+            Theo kỳ (11 → 10)
+          </Link>
+          <Link href="/admin/finance/cashbook?view=month" className={tabCls(byMonth)}>
+            Theo tháng
+          </Link>
         </div>
-      )}
-      <Card title={`💰 Sổ quỹ cả chuỗi – ${isNow ? (withToday ? "tiền đang có đến hôm nay" : "tiền đang có đến hết hôm qua") : `số dư cuối tháng ${viMonth(month)}`}`}>
+        {pickMonth ? (
+          <div className="inline-flex items-center gap-1 rounded-xl bg-card p-1 ring-1 ring-line">
+            <Link href={qs(prevKey)} className="rounded-lg p-1.5 hover:bg-primary-light" aria-label={`${short} trước`}>
+              <ChevronLeft size={18} />
+            </Link>
+            <span className="min-w-36 text-center text-sm font-semibold first-letter:uppercase">{rangeLabel}</span>
+            {isNow ? (
+              <span className="p-1.5 opacity-30" aria-hidden>
+                <ChevronRight size={18} />
+              </span>
+            ) : (
+              <Link href={qs(nextKey)} className="rounded-lg p-1.5 hover:bg-primary-light" aria-label={`${short} sau`}>
+                <ChevronRight size={18} />
+              </Link>
+            )}
+          </div>
+        ) : (
+          <span className="text-sm font-semibold first-letter:uppercase">{rangeLabel}</span>
+        )}
+        {pickMonth && !isNow && (
+          <Link href={byMonth ? "/admin/finance/cashbook?view=month" : "/admin/finance/cashbook"} className="text-xs font-semibold text-accent underline">
+            Về {short} này
+          </Link>
+        )}
+      </div>
+      <Card title={`💰 Sổ quỹ cả chuỗi – ${isNow ? (withToday ? "tiền đang có đến hôm nay" : "tiền đang có đến hết hôm qua") : `số dư cuối ${rangeLabel}`}`}>
         {isNow && (
           <Link
-            href={withToday ? "/admin/finance/cashbook" : "/admin/finance/cashbook?today=1"}
+            href={withToday ? qs(key) : qs(key, { today: "1" })}
             className="mb-3 inline-flex items-center gap-2 rounded-xl bg-cream px-3 py-1.5 text-sm ring-1 ring-line hover:bg-primary-light"
             title="Ca Sáng / Chiều hôm nay đã chốt có tiền mặt / tài khoản nhưng ngày chưa xong – bỏ tích để cộng cả số hôm nay"
           >
@@ -166,7 +213,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
             title="🏦 Tài khoản"
             side={fund.tk}
             rows={!showHist ? [] : [
-              [`Tồn đọng tháng ${prevLabel}`, fund.opening.tk, 1],
+              [`Tồn đọng đến ${prevEnd}`, fund.opening.tk, 1],
               ["Doanh thu tài khoản", fund.tk.revenue, 1],
               ["Grab / Shopee (đã trừ phí sàn)", fund.tk.app, 1],
               ["Bill chuyển khoản", fund.tk.bills, -1],
@@ -181,7 +228,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
             side={fund.tm}
             sub={seeCount ? realTm : undefined}
             rows={!showHist ? [] : [
-              [`Tiền mặt từ tháng ${prevLabel}`, fund.opening.tm, 1],
+              [`Tiền mặt tồn đến ${prevEnd}`, fund.opening.tm, 1],
               ["Doanh thu tiền mặt", fund.tm.revenue, 1],
               ["Nộp TM → TK", fund.tm.transferOut, -1],
               ["Rút TK → TM", fund.tm.transferIn, 1],
@@ -190,11 +237,11 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
             extra={
               seeCountDetail && <div className="mt-2 border-t border-dashed border-line-strong pt-2 text-xs">
                 <div className="flex items-center justify-between gap-2 text-ink/60">
-                  <span>Thực tế từ tháng {prevLabel}</span>
+                  <span>Thực tế tồn đến {prevEnd}</span>
                   <span className="tabular-nums">{vnd(openReal)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-ink/70" title="Tiền thực tế đã qua các cửa hàng lấy về và đếm trong tháng (tích ở Đếm tiền)">✓ Đã lấy tháng {mLabel(month)}</span>
+                  <span className="text-ink/70" title={`Tiền thực tế đã qua các cửa hàng lấy về và đếm trong ${short} (tích ở Đếm tiền)`}>✓ Đã lấy trong {short} ({dm(range.start)} – {dm(range.end)})</span>
                   <b className="tabular-nums text-good">{vnd(takenTm)}</b>
                 </div>
                 <div className="flex items-center justify-between gap-2">
@@ -206,7 +253,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
                   <b className="tabular-nums">{vnd(realTm)}</b>
                 </div>
                 {owner && (
-                <Link href={`/admin/finance/cashbook/count?month=${month}`} className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-card px-2.5 py-1 font-semibold text-accent ring-1 ring-line-strong hover:bg-primary-light">
+                <Link href={`/admin/finance/cashbook/count?month=${countMonth}`} className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-card px-2.5 py-1 font-semibold text-accent ring-1 ring-line-strong hover:bg-primary-light">
                   🧮 Đếm tiền →
                 </Link>
                 )}
@@ -215,8 +262,8 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
           />
         </div>
         <p className="mt-2 text-[11px] text-ink/50">
-          Số dư cuối tháng trước tự chuyển sang tháng sau (tồn đọng); sửa phiếu
-          tháng trước thì số tồn tháng sau đổi theo. Tất cả cơ sở. Tiền mặt chốt
+          {byMonth ? "Theo tháng dương lịch." : "Kỳ tính từ ngày 11 tháng này đến hết ngày 10 tháng sau."} Số dư cuối {short} trước tự chuyển sang {short} sau (tồn đọng); sửa phiếu
+          {" "}{short} trước thì số tồn {short} sau đổi theo. Tất cả cơ sở. Tiền mặt chốt
           ca đã trừ chi phí két; bill trả bằng tiền két không trừ lại.
           {owner &&
             " Tiền có sẵn lúc bắt đầu dùng app → ghi 1 phiếu “Bổ sung vốn”. "}
@@ -224,7 +271,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
       </Card>
 
       {/* Phiếu nộp TM → TK / rút TK → TM: công khai cho mọi admin xem được sổ quỹ; chỉ Admin Tổng ghi / xoá. Không đổi doanh thu / chốt ca. */}
-      <Card title={`🔁 Phiếu nộp / rút TM ↔ TK · tháng ${viMonth(month)} (${monthSlips.length})`}>
+      <Card title={`🔁 Phiếu nộp / rút TM ↔ TK · tất cả (${monthSlips.length})`}>
         <p className="mb-2 text-xs text-ink/60">
           Chỉ cộng / trừ vào tổng Tài khoản và Tiền mặt của sổ quỹ ở trên – doanh thu, chốt ca không đổi.
         </p>
@@ -297,7 +344,7 @@ export default async function CashbookPage({ searchParams }: { searchParams: Pro
       </Card>
 
       {(owner || (showHist && histPays.length > 0)) && (
-      <Card title={owner ? `Rút lãi / bổ sung vốn · tháng ${viMonth(month)}` : `Thanh toán lương tháng ${viMonth(month)}${hist7 ? " · 7 ngày gần nhất" : ""}`}>
+      <Card title={owner ? `Rút lãi / bổ sung vốn · ${rangeLabel}` : `Thanh toán lương · ${rangeLabel}${hist7 ? " · 7 ngày gần nhất" : ""}`}>
         {owner && (
           <ActionForm
             action={saveCashTransfer}
